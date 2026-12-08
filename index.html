@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>採用T 請求管理</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--line:#e3e6ea;--text:#1f2933;--sub:#64707d;--accent:#1d5fbf;--accent-weak:#e8f0fb;--ok:#1f7a4d;--ok-weak:#e6f4ec;--warn:#a35a00;--warn-weak:#fdf1e0;--bad:#b42318;--bad-weak:#fdecea}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:"Meiryo UI",Meiryo,"Hiragino Sans",sans-serif;font-size:13px;line-height:1.5}
+header{background:#fff;border-bottom:1px solid var(--line);padding:12px 20px;display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;position:sticky;top:0;z-index:5}
+h1{font-size:16px;margin:0;white-space:nowrap}
+.meta{color:var(--sub);font-size:12px}
+.grow{flex:1}
+select,input[type=search]{font:inherit;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:#fff}
+button{font:inherit;padding:6px 12px;border-radius:6px;border:1px solid var(--line);background:#fff;cursor:pointer}
+button:hover{background:#f0f2f5}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.primary:hover{filter:brightness(1.08)}
+button:disabled{opacity:.45;cursor:not-allowed}
+.badge{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;white-space:nowrap}
+.b-ok{background:var(--ok-weak);color:var(--ok)}.b-warn{background:var(--warn-weak);color:var(--warn)}.b-bad{background:var(--bad-weak);color:var(--bad)}.b-sub{background:#eef0f3;color:var(--sub)}.b-acc{background:var(--accent-weak);color:var(--accent)}
+main{padding:16px 20px 40px;max-width:1400px;margin:0 auto}
+.banner{padding:10px 14px;border-radius:8px;margin-bottom:12px;font-size:13px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.card .k{color:var(--sub);font-size:12px}.card .v{font-size:22px;font-weight:bold;margin-top:2px;font-variant-numeric:tabular-nums}.card .s{color:var(--sub);font-size:12px}
+.card.click{cursor:pointer}.card.click:hover{border-color:var(--accent)}
+nav.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin-bottom:12px;overflow-x:auto}
+nav.tabs button{border:none;border-bottom:2px solid transparent;border-radius:0;background:none;padding:8px 14px;color:var(--sub);white-space:nowrap}
+nav.tabs button.on{color:var(--accent);border-bottom-color:var(--accent);font-weight:bold}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:auto;max-height:calc(100vh - 290px)}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{background:#fafbfc;position:sticky;top:0;z-index:1;font-weight:bold;color:#3c4752;font-size:12px}
+td.n,th.n{text-align:right}
+tr.total td{font-weight:bold;background:#fafbfc;position:sticky;bottom:0}
+tbody tr.link{cursor:pointer}tbody tr.link:hover td{background:var(--accent-weak)}
+tr.dim td{color:#9aa4ae}
+th .fb{margin-left:4px;border:1px solid var(--line);background:#fff;border-radius:4px;padding:0 4px;font-size:10px;line-height:16px;color:var(--sub);vertical-align:middle}
+th .fb.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.fpop{position:absolute;z-index:50;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 24px rgba(0,0,0,.18);width:270px;padding:10px;font-size:13px}
+.fpop input[type=search]{width:100%;margin-bottom:6px}
+.fpop .fl{max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:4px 6px;margin:6px 0}
+.fpop label{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:1px 0;cursor:pointer}
+.fpop .row{display:flex;gap:6px;justify-content:flex-end}
+.lnk{background:none;border:none;color:var(--accent);padding:2px 4px;cursor:pointer}
+.fpop .lnk{background:none;border:none;color:var(--accent);padding:2px 4px}
+#fstat{color:var(--sub);font-size:12px}
+.note{color:var(--sub);font-size:12px;margin:6px 2px}
+.help{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px 22px;max-width:900px}
+.help h3{margin:18px 0 6px;font-size:14px}.help h3:first-child{margin-top:0}
+.help ol,.help ul{margin:4px 0;padding-left:20px}.help li{margin:3px 0}
+.help table{width:auto}.help td,.help th{white-space:normal}
+dialog{border:none;border-radius:12px;padding:0;max-width:min(1000px,94vw);width:94vw;box-shadow:0 10px 40px rgba(0,0,0,.25)}
+dialog::backdrop{background:rgba(20,30,40,.35)}
+.dlg-h{padding:14px 18px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px}
+.dlg-h h2{font-size:15px;margin:0;flex:1}
+.dlg-b{padding:12px 18px 18px;max-height:75vh;overflow:auto}
+.dlg-b h4{margin:12px 0 6px}
+#loading{padding:60px;text-align:center;color:var(--sub)}
+#login{max-width:420px;margin:60px auto;background:#fff;border:1px solid var(--line);border-radius:12px;padding:24px}
+#login h2{font-size:16px;margin:0 0 12px}#login input[type=password]{width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:6px;margin:8px 0}
+#login .err{color:var(--bad);font-size:12px;min-height:18px}
+@media (max-width:700px){header{padding:10px 16px}main{padding:12px 16px 30px}.panel{max-height:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>採用T 請求管理</h1>
+  <label class="ctl" hidden>締める月 <select id="month"></select></label>
+  <span id="state"></span>
+  <span class="meta" id="imported"></span>
+  <span class="grow"></span>
+  <span class="meta" id="who"></span>
+  <button id="closeBtn" class="primary ctl" hidden>この月を締める</button>
+</header>
+<main>
+  <div id="loading">データを読み込んでいます…</div>
+  <form id="login" hidden onsubmit="return false"><h2>採用T 請求管理</h2><div class="meta">データは暗号化されています。パスワードを入れてください。</div><input type="password" id="pw" autocomplete="current-password" placeholder="パスワード"><label class="meta"><input type="checkbox" id="pwKeep"> このPCのこのブラウザに記憶する</label><div class="err" id="pwErr"></div><button class="primary" id="pwBtn" type="submit">開く</button></form>
+  <div id="app" hidden>
+    <div id="banner"></div>
+    <div class="cards" id="cards"></div>
+    <nav class="tabs" id="tabs"></nav>
+    <div id="view"></div>
+  </div>
+</main>
+<dialog id="dlg"><div class="dlg-h"><h2 id="dlgTitle"></h2><button id="dlgCsv">CSV</button><button onclick="dlg.close()">閉じる</button></div><div class="dlg-b" id="dlgBody"></div></dialog>
+
+<script>
+/* ===== 計算ロジック（calc.gs と同じもの。ビルド時に差し込み） ===== */
+/**
+ * calc.gs — 請求の計算（スプレッドシートに依存しない純粋な関数だけ）
+ * Excel版（採用T_枠・入職・請求管理_v8）と同じルールで計算する。
+ */
+
+var CATS = ['看護師系', 'セラピスト・医療専門職', '介護系', '間接'];
+var VISIT_JOBS = ['訪問看護師', '訪問看護管理者'];
+var VISIT_GROUP = '看護師（訪問）';
+
+/** 'YYYY-MM-DD' / Date / '' → Date（月日のみ。無効ならnull） */
+function toDate_(v) {
+  if (v === null || v === undefined || v === '') return null;
+  if (Object.prototype.toString.call(v) === '[object Date]') return isNaN(v) ? null : new Date(v.getFullYear(), v.getMonth(), v.getDate());
+  var s = String(v).replace(/\//g, '-').slice(0, 10);
+  var m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (!m) return null;
+  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+}
+function monthStart_(d) { return new Date(d.getFullYear(), d.getMonth(), 1); }
+function monthEnd_(d) { return new Date(d.getFullYear(), d.getMonth() + 1, 0); }
+function addMonths_(d, n) { return new Date(d.getFullYear(), d.getMonth() + n, 1); }
+function ymKey_(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2); }
+function round1_(x) { return Math.round(x * 10 + 1e-9) / 10; }
+
+/**
+ * マスタを読み込む。
+ * fac: [[施設, 法人, 区分, 会計, 備考, 請求先, 特定施設], ...]（1行目は見出し）
+ * job: [[kintoneの職種, 資格グループ, 役職, 成功報酬の区分], ...]
+ * grp: [[資格グループ, 成功報酬の区分], ...]
+ * price: マスタ_単価（行2〜6：枠料金・成功報酬4区分、9行目：常勤の週所定時間）
+ */
+function buildMasters(fac, job, grp, price) {
+  var M = { fac: {}, job: {}, grp: {}, price: {}, fullTime: 40 };
+  fac.slice(1).forEach(function (r) {
+    if (!r[0]) return;
+    M.fac[r[0]] = { corp: r[1] || '', kubun: r[2] || '', kaikei: r[3] || '', unit: r[5] || '', tokutei: r[6] === '○' };
+  });
+  job.slice(1).forEach(function (r) {
+    if (!r[0]) return;
+    M.job[r[0]] = { group: r[1] || '', role: r[2] || '', cat: r[3] || '' };
+  });
+  grp.slice(1).forEach(function (r) { if (r[0]) M.grp[r[0]] = r[1] || ''; });
+  var labels = { '枠料金（月・1枠）': 'slot', '成功報酬：看護師系': '看護師系', '成功報酬：セラピスト・医療専門職': 'セラピスト・医療専門職', '成功報酬：介護系': '介護系', '成功報酬：間接': '間接' };
+  price.forEach(function (r) {
+    if (labels[r[0]]) M.price[labels[r[0]]] = { med: Number(r[1]), ns: Number(r[2]) };
+    if (r[0] && String(r[0]).indexOf('常勤の週所定時間') === 0) M.fullTime = Number(r[1]) || 40;
+  });
+  return M;
+}
+
+/** 単価（区分がNS法人ならNS法人の単価） */
+function unitPrice_(M, key, kubun) {
+  var p = M.price[key];
+  if (!p) return 0;
+  return kubun === 'NS法人' ? p.ns : p.med;
+}
+
+/**
+ * 応募・入職のレコードを整える。
+ * cand: [{拠点, 現在のステータス, 最終結果, 応募日, 内定日, 入職日, 応募経路カテゴリ, 職種, 雇用形態, 週の所定労働時間, 作成者, レコード番号}]
+ */
+function prepareCandidates(cand, M) {
+  return cand.map(function (c) {
+    var f = M.fac[c['拠点']] || null;
+    var j = M.job[c['職種']] || null;
+    var group = j ? j.group : '';
+    if (f && f.tokutei && VISIT_JOBS.indexOf(c['職種']) >= 0) group = VISIT_GROUP;
+    var emp = String(c['雇用形態'] || '');
+    var hours = Number(c['週の所定労働時間']);
+    var fte = null;
+    if (emp.indexOf('常勤') >= 0) fte = 1;
+    else if (hours > 0) fte = Math.min(1, round1_(hours / M.fullTime));
+    var isHireStatus = c['現在のステータス'] === '内定承諾済み' || c['最終結果'] === '入職';
+    var start = toDate_(c['入職日']);
+    var valid = isHireStatus && !!start && f && f.kubun && f.kubun !== '対象外' && j && j.cat && j.cat !== '対象外';
+    return {
+      id: c['レコード番号'], facility: c['拠点'], job: c['職種'], corp: f ? f.corp : '', kubun: f ? f.kubun : '',
+      unit: f ? f.unit : '', group: group, role: j ? j.role : '', cat: j ? j.cat : '', emp: emp, fte: fte,
+      status: c['現在のステータス'], result: c['最終結果'], applied: toDate_(c['応募日']), offered: toDate_(c['内定日']),
+      start: start, route: c['応募経路カテゴリ'], owner: c['作成者'], isHireStatus: isHireStatus, valid: !!valid
+    };
+  });
+}
+
+/**
+ * 枠（募集枠アプリ）のレコードを整える。
+ * slots: [{レコード番号, 施設, 資格グループ, 役職, 雇用形態, 必要人数, 募集開始日, 募集終了日, 担当者, 備考}]
+ */
+function prepareSlots(slots, M) {
+  return slots.map(function (s) {
+    var f = M.fac[s['施設']] || null;
+    var cat = M.grp[s['資格グループ']] || '';
+    return {
+      id: s['レコード番号'], facility: s['施設'], group: s['資格グループ'], role: s['役職'] || '一般', emp: s['雇用形態'],
+      need: Number(s['必要人数']) || 0, startDate: toDate_(s['募集開始日']), endDate: toDate_(s['募集終了日']),
+      owner: s['担当者'], note: s['備考'], corp: f ? f.corp : '', kubun: f ? f.kubun : '', unit: f ? f.unit : '', cat: cat,
+      known: !!f, billable: !!f && f.kubun && f.kubun !== '対象外' && cat && cat !== '対象外'
+    };
+  });
+}
+
+/** 入職を「施設|資格グループ|役職」ごとにまとめる（計算を速くするため） */
+function indexHires_(hires) {
+  var idx = {};
+  hires.forEach(function (h) {
+    if (!h.valid || h.fte === null) return;
+    var k = h.facility + '|' + h.group + '|' + h.role;
+    (idx[k] = idx[k] || []).push(h);
+  });
+  return idx;
+}
+
+/** 枠1つが、月mに枠料金の対象かどうか（理由つき）。hiresは全件でも、indexHires_で絞ったものでもよい */
+function slotOpenInMonth(slot, m, hires, autoStart) {
+  if (!slot.billable) return { open: false, reason: slot.known ? '対象外' : '施設がマスタにない' };
+  var ms = monthStart_(m), me = monthEnd_(m);
+  if (slot.startDate && slot.startDate > me) return { open: false, reason: '募集開始前' };
+  if (slot.endDate && slot.endDate < ms) return { open: false, reason: '募集終了' };
+  var from = slot.startDate && slot.startDate > autoStart ? slot.startDate : autoStart;
+  var decided = 0;
+  hires.forEach(function (h) {
+    if (!h.valid || h.fte === null) return;
+    if (h.facility === slot.facility && h.group === slot.group && h.role === slot.role && h.start >= from && h.start < ms) decided += h.fte;
+  });
+  var remain = round1_(slot.need - decided);
+  if (remain <= 0) return { open: false, reason: '充足（入職で必要人数に到達）', decided: decided };
+  return { open: true, reason: '', decided: decided, remain: remain };
+}
+
+/**
+ * 締める月の請求を計算する。
+ * opts: { month: Date, autoStart: Date, importedAt: Date, blankCheckFrom: Date, closed: {ym: {slotIds:[], hireIds:[]}} }
+ * 締めの記録（closed）にその月があれば、枠・入職はその記録を使う。
+ */
+function computeMonth(M, hires, slots, opts) {
+  var m = monthStart_(opts.month);
+  var ym = ymKey_(m);
+  var closed = opts.closed && opts.closed[ym];
+  var openSlots = [];
+  var slotSeen = {};
+  var dupKeys = {};
+  slots.forEach(function (s) {
+    var key = s.facility + '|' + s.group + '|' + s.role;
+    if (slotSeen[key]) dupKeys[key] = true;
+    slotSeen[key] = true;
+  });
+  var idx = indexHires_(hires);
+  slots.forEach(function (s) {
+    var isOpen;
+    if (closed) isOpen = closed.slotIds.indexOf(String(s.id)) >= 0;
+    else isOpen = slotOpenInMonth(s, m, idx[s.facility + '|' + s.group + '|' + s.role] || [], opts.autoStart).open;
+    if (isOpen) openSlots.push(s);
+  });
+  var monthHires = hires.filter(function (h) {
+    if (closed) return closed.hireIds.indexOf(String(h.id)) >= 0;
+    return h.valid && h.start && h.start.getFullYear() === m.getFullYear() && h.start.getMonth() === m.getMonth();
+  });
+  var byCorp = {}, byUnit = {};
+  function bucket(map, key, kubun, kaikei) {
+    if (!map[key]) { map[key] = { key: key, kubun: kubun, kaikei: kaikei || '', slots: 0, fte: {}, heads: 0, nonAgency: 0, slotFee: 0, successFee: 0 }; CATS.forEach(function (c) { map[key].fte[c] = 0; }); }
+    return map[key];
+  }
+  function kaikeiOf(corp) { for (var k in M.fac) if (M.fac[k].corp === corp) return M.fac[k].kaikei; return ''; }
+  openSlots.forEach(function (s) {
+    var p = unitPrice_(M, 'slot', s.kubun);
+    [[byCorp, s.corp], [byUnit, s.unit]].forEach(function (t) {
+      var b = bucket(t[0], t[1], s.kubun, kaikeiOf(s.corp)); b.slots += 1; b.slotFee += p;
+    });
+  });
+  monthHires.forEach(function (h) {
+    var fte = h.fte === null ? 0 : h.fte;
+    var p = unitPrice_(M, h.cat, h.kubun) * fte;
+    [[byCorp, h.corp], [byUnit, h.unit]].forEach(function (t) {
+      var b = bucket(t[0], t[1], h.kubun, kaikeiOf(h.corp));
+      b.fte[h.cat] = round1_(b.fte[h.cat] + fte); b.heads += 1; b.successFee += p;
+      if (h.route !== '人材紹介') b.nonAgency += 1;
+    });
+  });
+  // 要確認（締める月の分と、最近の応募・内定で入職日が空欄のもの）
+  var checks = [];
+  hires.forEach(function (h) {
+    if (!h.isHireStatus) return;
+    var reason = '';
+    if (!h.start) {
+      var recent = (h.offered && h.offered >= opts.blankCheckFrom) || (h.applied && h.applied >= opts.blankCheckFrom);
+      if (recent) reason = h.status === '内定承諾済み' ? '内定承諾済みなのに入職日が空欄' : '入職なのに入職日が空欄';
+    } else if (h.start.getFullYear() === m.getFullYear() && h.start.getMonth() === m.getMonth()) {
+      if (h.status === '内定承諾済み' && opts.importedAt && h.start < opts.importedAt) reason = '入職日を過ぎても内定承諾済みのまま';
+      else if (!M.fac[h.facility]) reason = '施設がマスタにない';
+      else if (!M.job[h.job]) reason = '職種がマスタにない';
+      else if (h.valid && h.fte === null) reason = '非常勤なのに週の所定労働時間が空欄';
+    }
+    if (reason) checks.push({ id: h.id, facility: h.facility, job: h.job, start: h.start, status: h.status, result: h.result, owner: h.owner, reason: reason });
+  });
+  slots.forEach(function (s) {
+    if (!s.known) checks.push({ id: '枠' + s.id, facility: s.facility, job: s.group, start: null, status: '', result: '', owner: s.owner, reason: '募集枠：施設がマスタにない' });
+    else if (!s.cat) checks.push({ id: '枠' + s.id, facility: s.facility, job: s.group, start: null, status: '', result: '', owner: s.owner, reason: '募集枠：資格グループがマスタにない' });
+    if (dupKeys[s.facility + '|' + s.group + '|' + s.role]) checks.push({ id: '枠' + s.id, facility: s.facility, job: s.group + '／' + s.role, start: null, status: '', result: '', owner: s.owner, reason: '募集枠：同じ枠が2件以上ある' });
+  });
+  return { month: m, closed: !!closed, openSlots: openSlots, monthHires: monthHires, byCorp: byCorp, byUnit: byUnit, checks: checks };
+}
+
+/** 月ごとの枠数の推移（締めた月は記録を使う） */
+function computeTrend(M, hires, slots, opts, fromMonth, nMonths) {
+  var out = [];
+  for (var i = 0; i < nMonths; i++) {
+    var m = addMonths_(fromMonth, i);
+    var r = computeMonth(M, hires, slots, { month: m, autoStart: opts.autoStart, importedAt: opts.importedAt, blankCheckFrom: opts.blankCheckFrom, closed: opts.closed });
+    var byCorp = {}, byUnit = {}, med = 0, ns = 0, fee = 0;
+    r.openSlots.forEach(function (s) {
+      byCorp[s.corp] = (byCorp[s.corp] || 0) + 1; byUnit[s.unit] = (byUnit[s.unit] || 0) + 1;
+      if (s.kubun === 'NS法人') ns++; else med++;
+      fee += unitPrice_(M, 'slot', s.kubun);
+    });
+    out.push({ month: m, closed: r.closed, byCorp: byCorp, byUnit: byUnit, med: med, ns: ns, fee: fee });
+  }
+  return out;
+}
+
+</script>
+<script>
+/* ===== 見本データ（GitHubに置く版は null） ===== */
+var DEMO = null;
+</script>
+<script>
+var S = {};            // 状態
+var TABS = [
+  ['unit', '請求額（請求先ごと）'], ['corp', '請求額（法人ごと・全社Excelの表記）'], ['slots', '枠の一覧'], ['trend', '枠の推移'],
+  ['hires', '入職一覧'], ['checks', '要確認'], ['actual', '実績の推移'], ['closed', '締めの記録'], ['help', '使い方']
+];
+var $ = function (id) { return document.getElementById(id); };
+var esc = function (s) { return String(s === null || s === undefined ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+var yen = function (n) { return Math.round(n || 0).toLocaleString('ja-JP'); };
+var man = function (n) { return (Math.round((n || 0) / 1000) / 10).toLocaleString('ja-JP', { maximumFractionDigits: 1 }); };
+var fmtD = function (d) { return d ? d.getFullYear() + '/' + (d.getMonth() + 1) + '/' + d.getDate() : ''; };
+var ymLabel = function (d) { return d.getFullYear() + '年' + (d.getMonth() + 1) + '月'; };
+var f1 = function (x) { return x === null || x === undefined || x === '' ? '' : (Math.round(x * 10) / 10).toFixed(1); };
+
+/* ---------- 読み込み ---------- */
+function rowsToObjects(t) { return t.r.map(function (r) { var o = {}; t.h.forEach(function (k, i) { o[k] = r[i]; }); return o; }); }
+
+function init(raw, keepMonth) {
+  S.raw = raw;
+  S.M = buildMasters(raw.fac, raw.job, raw.grp, raw.price);
+  S.hires = prepareCandidates(rowsToObjects(raw.cand), S.M);
+  S.slots = prepareSlots(rowsToObjects(raw.slot), S.M);
+  S.idx = indexHires_(S.hires);
+  S.autoStart = toDate_(raw.settings['入職を自動で差し引き始める日']) || new Date(2026, 11, 1);
+  S.blankCheckFrom = toDate_(raw.settings['入職日の空欄を要確認に出す開始日']) || new Date(2026, 3, 1);
+  S.importedAt = raw.settings['取込日時'] ? new Date(raw.settings['取込日時']) : null;
+  S.closedRows = rowsToObjects(raw.closed);
+  S.closed = {};
+  S.closedRows.forEach(function (r) {
+    var ym = String(r['対象月']).slice(0, 7);
+    (S.closed[ym] = S.closed[ym] || { slotIds: [], hireIds: [], rows: [], at: r['締めた日時'] });
+    S.closed[ym].rows.push(r);
+    if (r['種類'] === '枠') S.closed[ym].slotIds.push(String(r['レコード番号']));
+    if (r['種類'] === '入職') S.closed[ym].hireIds.push(String(r['レコード番号']));
+  });
+  // 締める月の選択肢：新料金の開始月 〜 今月の翌月
+  var now = new Date(), months = [], m = monthStart_(S.autoStart), last = addMonths_(now, 1);
+  while (m <= last) { months.push(new Date(m)); m = addMonths_(m, 1); }
+  if (!months.length) months.push(monthStart_(S.autoStart));
+  S.months = months;
+  // 初期値：まだ締めていない最も古い月（今月まで）
+  var def = months.filter(function (x) { return !S.closed[ymKey_(x)] && x <= now; })[0] || months[months.length - 1];
+  if (keepMonth) def = months.filter(function (x) { return ymKey_(x) === keepMonth; })[0] || def;
+  $('month').innerHTML = months.map(function (x) { var k = ymKey_(x); return '<option value="' + k + '"' + (x.getTime() === def.getTime() ? ' selected' : '') + '>' + ymLabel(x) + '分' + (S.closed[k] ? '（締め済み）' : '') + '</option>'; }).join('');
+  S.tab = S.tab || 'unit';
+  var dt = function (d) { return d ? d.toLocaleString('ja-JP', { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '不明'; };
+  $('imported').textContent = 'kintoneのデータ：' + dt(S.importedAt) + (raw.generatedAt ? '　／　PCからの更新：' + dt(new Date(raw.generatedAt)) : '');
+  $('who').textContent = raw.user ? raw.user + (raw.canClose ? '' : '（閲覧のみ）') : '';
+  $('loading').hidden = true; $('app').hidden = false;
+  Array.prototype.forEach.call(document.querySelectorAll('.ctl'), function (el) { el.hidden = false; });
+  render();
+}
+
+/* ---------- 月の計算（締めた月は記録から、締めていない月はkintoneのデータから） ---------- */
+function monthResult(m) {
+  var ym = ymKey_(m), c = S.closed[ym];
+  var base = computeMonth(S.M, S.hires, S.slots, { month: m, autoStart: S.autoStart, importedAt: S.importedAt || new Date(), blankCheckFrom: S.blankCheckFrom, closed: {} });
+  var res = { month: m, ym: ym, closed: !!c, checks: base.checks };
+  if (!c) {
+    res.byCorp = base.byCorp; res.byUnit = base.byUnit;
+    res.slotRows = S.slots.map(function (s) {
+      var st = slotOpenInMonth(s, m, S.idx[s.facility + '|' + s.group + '|' + s.role] || [], S.autoStart);
+      return { id: s.id, facility: s.facility, corp: s.corp, unit: s.unit, kubun: s.kubun, group: s.group, role: s.role, need: s.need, decided: st.decided, remain: st.remain, start: s.startDate, end: s.endDate, owner: s.owner, open: st.open, reason: st.reason, fee: st.open ? unitPrice_(S.M, 'slot', s.kubun) : 0 };
+    });
+    res.hireRows = base.monthHires.map(function (h) {
+      return { id: h.id, facility: h.facility, corp: h.corp, unit: h.unit, kubun: h.kubun, job: h.job, cat: h.cat, start: h.start, emp: h.emp, fte: h.fte, route: h.route, owner: h.owner, status: h.status, fee: unitPrice_(S.M, h.cat, h.kubun) * (h.fte || 0) };
+    });
+  } else {
+    // 締めの記録だけで組み立てる（あとからkintoneが変わっても、請求済みの額は変わらない）
+    res.closedAt = c.at;
+    res.slotRows = c.rows.filter(function (r) { return r['種類'] === '枠'; }).map(function (r) {
+      return { id: r['レコード番号'], facility: r['施設'], corp: r['法人'], unit: r['請求先'], kubun: r['区分'], group: r['資格グループ／成功報酬の区分'], role: r['役職／職種'], open: true, reason: '', fee: Number(r['金額（円）']) || 0 };
+    });
+    res.hireRows = c.rows.filter(function (r) { return r['種類'] === '入職'; }).map(function (r) {
+      return { id: r['レコード番号'], facility: r['施設'], corp: r['法人'], unit: r['請求先'], kubun: r['区分'], cat: r['資格グループ／成功報酬の区分'], job: r['役職／職種'], fte: Number(r['枠数／常勤換算']), fee: Number(r['金額（円）']) || 0 };
+    });
+    res.byCorp = {}; res.byUnit = {};
+    var b = function (map, key, kubun) { if (!map[key]) { map[key] = { key: key, kubun: kubun, slots: 0, fte: {}, heads: 0, nonAgency: null, slotFee: 0, successFee: 0 }; CATS.forEach(function (x) { map[key].fte[x] = 0; }); } return map[key]; };
+    res.slotRows.forEach(function (s) { [[res.byCorp, s.corp], [res.byUnit, s.unit]].forEach(function (t) { var x = b(t[0], t[1], s.kubun); x.slots++; x.slotFee += s.fee; }); });
+    res.hireRows.forEach(function (h) { [[res.byCorp, h.corp], [res.byUnit, h.unit]].forEach(function (t) { var x = b(t[0], t[1], h.kubun); x.heads++; x.fte[h.cat] = round1_((x.fte[h.cat] || 0) + h.fte); x.successFee += h.fee; }); });
+  }
+  res.tot = { slots: 0, slotFee: 0, successFee: 0, heads: 0, fte: 0 };
+  Object.keys(res.byCorp).forEach(function (k) { var x = res.byCorp[k]; res.tot.slots += x.slots; res.tot.slotFee += x.slotFee; res.tot.successFee += x.successFee; res.tot.heads += x.heads; CATS.forEach(function (c) { res.tot.fte += x.fte[c]; }); });
+  res.tot.fte = round1_(res.tot.fte);
+  return res;
+}
+
+/* ---------- 描画 ---------- */
+function currentMonth() { var v = $('month').value.split('-'); return new Date(+v[0], +v[1] - 1, 1); }
+
+function render() {
+  var m = currentMonth();
+  S.R = monthResult(m);
+  var R = S.R, t = R.tot;
+  $('state').innerHTML = R.closed ? '<span class="badge b-ok">締め済み（記録から表示）</span>' : '<span class="badge b-warn">未確定（kintoneから自動計算）</span>';
+  var canClose = !R.closed;
+  $('closeBtn').disabled = !canClose;
+  $('closeBtn').title = R.closed ? 'この月は締め済みです' : '';
+  var ban = '';
+  if (DEMO) ban += '<div class="banner b-acc">見本データ（11/19時点のkintoneデータ）で表示しています。本番では、毎朝の更新データを自動で読み込みます。締めの操作は、この見本ではブラウザの中だけで試せます（保存されません）。</div>';
+  if (!R.closed && R.checks.length) ban += '<div class="banner b-warn">要確認が ' + R.checks.length + ' 件あります。締める前に、担当者にkintoneを直してもらってください（「要確認」タブ）。</div>';
+  $('banner').innerHTML = ban;
+  $('cards').innerHTML = [
+    ['請求額の合計', man(t.slotFee + t.successFee) + '<small>万円</small>', yen(t.slotFee + t.successFee) + '円', 'unit'],
+    ['枠料金', man(t.slotFee) + '<small>万円</small>', t.slots + '枠', 'slots'],
+    ['成功報酬', man(t.successFee) + '<small>万円</small>', '入職 ' + t.heads + '人（常勤換算 ' + f1(t.fte) + '）', 'hires'],
+    ['要確認', R.checks.length + '<small>件</small>', R.checks.length ? '締める前に0件に' : '問題なし', 'checks']
+  ].map(function (c) { return '<div class="card click" data-tab="' + c[3] + '"><div class="k">' + c[0] + '</div><div class="v">' + c[1] + '</div><div class="s">' + c[2] + '</div></div>'; }).join('');
+  Array.prototype.forEach.call(document.querySelectorAll('.card.click'), function (el) { el.onclick = function () { S.tab = el.dataset.tab; render(); }; });
+  $('tabs').innerHTML = TABS.map(function (x) { return '<button data-t="' + x[0] + '" class="' + (S.tab === x[0] ? 'on' : '') + '">' + x[1] + (x[0] === 'checks' && R.checks.length ? ' <span class="badge b-warn">' + R.checks.length + '</span>' : '') + '</button>'; }).join('');
+  Array.prototype.forEach.call(document.querySelectorAll('#tabs button'), function (el) { el.onclick = function () { S.tab = el.dataset.t; render(); }; });
+  VIEWS[S.tab]();
+}
+
+/* 表を作る（どの列にもフィルターをかけられる）。
+   cols: [見出し, 表示の関数, 'n'(右寄せ)?, HTMLのまま表示?, CSV用の値の関数?]
+   opts: { total: function(表示中の行) → 合計行の配列（複数行なら配列の配列）, onRow, rowClass } */
+var strip = function (v) { return String(v === null || v === undefined ? '' : v).replace(/<br>/g, ' ').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').trim(); };
+function table(target, cols, rows, opts) {
+  opts = opts || {};
+  S.filters = S.filters || {};
+  var fkey = S.tab + ':' + target.id;
+  var F = S.filters[fkey] = S.filters[fkey] || { cols: {}, q: '' };
+  var names = cols.map(function (c) { return strip(c[0]); });
+  var txt = rows.map(function (r) { return cols.map(function (c) { return strip(c[1](r)); }); });
+  function pass(i, skip) {
+    for (var j = 0; j < cols.length; j++) { if (j === skip) continue; var f = F.cols[names[j]]; if (f && f.indexOf(txt[i][j]) < 0) return false; }
+    if (F.q && txt[i].join(' ').indexOf(F.q) < 0) return false;
+    return true;
+  }
+  var vi = []; rows.forEach(function (_, i) { if (pass(i, -1)) vi.push(i); });
+  var view = vi.map(function (i) { return rows[i]; });
+  var html = '<table><thead><tr>' + cols.map(function (c, j) { return '<th class="' + (c[2] || '') + '">' + c[0] + '<button class="fb' + (F.cols[names[j]] ? ' on' : '') + '" data-j="' + j + '" title="フィルター">▼</button></th>'; }).join('') + '</tr></thead><tbody>';
+  vi.forEach(function (i) {
+    var r = rows[i], cls = (opts.onRow ? 'link ' : '') + (opts.rowClass ? opts.rowClass(r) : '');
+    html += '<tr class="' + cls + '" data-i="' + i + '">' + cols.map(function (c) { var v = c[1](r); return '<td class="' + (c[2] || '') + '">' + (c[3] ? v : esc(v)) + '</td>'; }).join('') + '</tr>';
+  });
+  if (!vi.length) html += '<tr><td colspan="' + cols.length + '" style="color:var(--sub)">' + (rows.length ? 'フィルターに合う行がありません' : '該当なし') + '</td></tr>';
+  var tots = opts.total ? opts.total(view) : null;
+  if (tots && !Array.isArray(tots[0])) tots = [tots];
+  (tots || []).forEach(function (t) { html += '<tr class="total">' + cols.map(function (c, i) { var v = t[i]; return '<td class="' + (c[2] || '') + '">' + esc(v === undefined ? '' : v) + '</td>'; }).join('') + '</tr>'; });
+  html += '</tbody></table>';
+  target.innerHTML = html;
+  var redraw = function () { table(target, cols, rows, opts); };
+  target._redraw = redraw; target._F = F;
+  if (opts.onRow) Array.prototype.forEach.call(target.querySelectorAll('tbody tr.link'), function (tr) { tr.onclick = function () { opts.onRow(rows[+tr.dataset.i]); }; });
+  Array.prototype.forEach.call(target.querySelectorAll('th .fb'), function (b) {
+    b.onclick = function (e) {
+      e.stopPropagation();
+      var j = +b.dataset.j, vals = {};
+      rows.forEach(function (_, i) { if (pass(i, j)) vals[txt[i][j]] = (vals[txt[i][j]] || 0) + 1; });
+      var cur = F.cols[names[j]];
+      if (cur) cur.forEach(function (v) { if (!(v in vals)) vals[v] = 0; });
+      var list = Object.keys(vals).sort(function (x, y) { if (x === '') return 1; if (y === '') return -1; var nx = Number(x.replace(/,/g, '')), ny = Number(y.replace(/,/g, '')); if (!isNaN(nx) && !isNaN(ny)) return nx - ny; return x.localeCompare(y, 'ja', { numeric: true }); });
+      filterPopup(b, names[j], list, vals, cur, function (sel) { if (sel) F.cols[names[j]] = sel; else delete F.cols[names[j]]; redraw(); });
+    };
+  });
+  if (target.id === 'tbl' && $('fstat')) {
+    var n = Object.keys(F.cols).length + (F.q ? 1 : 0);
+    $('fstat').textContent = n ? '表示 ' + view.length + ' / ' + rows.length + ' 行（フィルター ' + n + '件）' : '全 ' + rows.length + ' 行';
+    $('fclear').hidden = !n;
+  }
+  target._csv = function () {
+    var lines = [names].concat(view.map(function (r) { return cols.map(function (c) { var v = c[4] ? c[4](r) : c[1](r); return strip(v); }); }));
+    (tots || []).forEach(function (t) { lines.push(t.map(function (v) { return v === undefined ? '' : v; })); });
+    return lines.map(function (l) { return l.map(function (v) { v = String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(','); }).join('\r\n');
+  };
+}
+
+/* Excelのような絞り込みの小窓 */
+function filterPopup(btn, name, list, counts, cur, done) {
+  closePopup();
+  var pop = document.createElement('div'); pop.className = 'fpop'; pop.id = 'fpop';
+  var on = {}; list.forEach(function (v) { on[v] = !cur || cur.indexOf(v) >= 0; });
+  pop.innerHTML = '<div style="font-weight:bold;margin-bottom:6px">' + esc(name) + '</div><input type="search" placeholder="値を検索"><div><button class="lnk" data-a="all">すべて選択</button><button class="lnk" data-a="none">すべて解除</button></div><div class="fl"></div><div class="row"><button data-a="clear">クリア</button><button class="primary" data-a="ok">OK</button></div>';
+  (btn.closest('dialog') || document.body).appendChild(pop);   // ダイアログの中でも前面に出す
+  var r = btn.getBoundingClientRect();
+  pop.style.position = 'fixed';
+  pop.style.top = Math.min(r.bottom + 4, window.innerHeight - 380) + 'px';
+  pop.style.left = Math.max(8, Math.min(r.left - 120, document.documentElement.clientWidth - 290)) + 'px';
+  var q = pop.querySelector('input'), fl = pop.querySelector('.fl');
+  function shown() { var k = q.value; return list.filter(function (v) { return !k || v.indexOf(k) >= 0; }); }
+  function draw() {
+    fl.innerHTML = shown().map(function (v, i) { return '<label><input type="checkbox" data-v="' + esc(v) + '"' + (on[v] ? ' checked' : '') + '> ' + (v === '' ? '（空欄）' : esc(v)) + ' <span class="meta">' + counts[v] + '</span></label>'; }).join('') || '<div class="meta">該当なし</div>';
+    Array.prototype.forEach.call(fl.querySelectorAll('input'), function (c) { c.onchange = function () { on[c.dataset.v] = c.checked; }; });
+  }
+  draw(); q.oninput = draw; q.focus();
+  pop.onclick = function (e) {
+    e.stopPropagation();
+    var a = e.target.dataset && e.target.dataset.a; if (!a) return;
+    if (a === 'all' || a === 'none') { shown().forEach(function (v) { on[v] = a === 'all'; }); draw(); }
+    if (a === 'clear') { closePopup(); done(null); }
+    if (a === 'ok') {
+      // 検索で絞っているときは、表示中の値だけを選ぶ（Excelと同じ）
+      var keys = q.value ? shown() : list;
+      var sel = keys.filter(function (v) { return on[v]; });
+      closePopup();
+      done(sel.length === list.length && !q.value ? null : sel);
+    }
+  };
+}
+function closePopup() { var p = $('fpop'); if (p) p.remove(); }
+document.addEventListener('click', function (e) { var p = $('fpop'); if (p && !p.contains(e.target)) closePopup(); });
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closePopup(); });
+function download(name, text) {
+  var blob = new Blob(['﻿' + text], { type: 'text/csv' });
+  var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+}
+function shell(toolsHtml, note) {
+  closePopup();
+  var F = (S.filters = S.filters || {})[S.tab + ':tbl'] || { q: '' };
+  $('view').innerHTML = '<div class="tools">' + (toolsHtml || '') + '<input type="search" id="kw" placeholder="キーワードで絞り込み" value="' + esc(F.q) + '"><span id="fstat"></span><button id="fclear" class="lnk" hidden>フィルターをすべて解除</button><span class="grow"></span><button id="csv">CSVで保存（表示中の行）</button></div>' + (note ? '<div class="note">' + note + '</div>' : '') + '<div class="panel" id="tbl"></div>';
+  $('kw').oninput = function () { var v = this.value; clearTimeout(S.kt); S.kt = setTimeout(function () { var t = $('tbl'); if (t._F) { t._F.q = v; t._redraw(); } }, 200); };
+  $('fclear').onclick = function () { var t = $('tbl'); if (t._F) { t._F.cols = {}; t._F.q = ''; $('kw').value = ''; t._redraw(); } };
+  $('csv').onclick = function () { download(TABS.filter(function (x) { return x[0] === S.tab; })[0][1] + '_' + S.R.ym + '.csv', $('tbl')._csv()); };
+  return $('tbl');
+}
+function uniq(a) { var o = {}; a.forEach(function (x) { if (x) o[x] = 1; }); return Object.keys(o).sort(); }
+function opt(list, val, all) { return '<option value="">' + all + '</option>' + list.map(function (x) { return '<option' + (x === val ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join(''); }
+
+var VIEWS = {};
+
+/* 請求額（請求先ごと／法人ごと） */
+function billView(kind) {
+  var R = S.R, map = kind === 'unit' ? R.byUnit : R.byCorp;
+  var keys = Object.keys(map).filter(function (k) { return k; }).sort(function (a, b) { var x = map[a], y = map[b]; return (x.kubun === 'NS法人') - (y.kubun === 'NS法人') || a.localeCompare(b, 'ja'); });
+  var rows = keys.map(function (k) { return map[k]; });
+  var cols = [
+    [kind === 'unit' ? '請求先' : '法人', function (r) { return r.key; }],
+    ['区分', function (r) { return r.kubun; }],
+    ['枠数', function (r) { return r.slots; }, 'n'],
+    ['枠料金（円）', function (r) { return yen(r.slotFee); }, 'n', 0, function (r) { return r.slotFee; }],
+    ['入職（人）', function (r) { return r.heads; }, 'n']
+  ].concat(CATS.map(function (c) { return [c.replace('セラピスト・医療専門職', 'セラピ・医療専門職') + '<br><span class="meta">常勤換算</span>', function (r) { return r.fte[c] ? f1(r.fte[c]) : ''; }, 'n', 0, function (r) { return r.fte[c] || 0; }]; })).concat([
+    ['成功報酬（円）', function (r) { return yen(r.successFee); }, 'n', 0, function (r) { return Math.round(r.successFee); }],
+    ['請求額（円）', function (r) { return '<b>' + yen(r.slotFee + r.successFee) + '</b>'; }, 'n', 1, function (r) { return Math.round(r.slotFee + r.successFee); }]
+  ]);
+  var total = function (v) {
+    var sum = function (f) { return v.reduce(function (a, r) { return a + f(r); }, 0); };
+    return ['合計', '', sum(function (r) { return r.slots; }), yen(sum(function (r) { return r.slotFee; })), sum(function (r) { return r.heads; })]
+      .concat(CATS.map(function (c) { return f1(sum(function (r) { return r.fte[c] || 0; })); }))
+      .concat([yen(sum(function (r) { return r.successFee; })), yen(sum(function (r) { return r.slotFee + r.successFee; }))]);
+  };
+  var el = shell('', (kind === 'unit' ? '工数確認と同じ請求先（施設単位）でまとめています（広報T・企画Tの請求とあわせるときはこちら）。' : '全社共通の請求額入力Excelと同じ法人の表記でまとめています。CSVの法人名をそのまま貼り付けられます。') + '行をクリックすると、その中身（請求する枠と入職）を表示します。');
+  table(el, cols, rows, { total: total, onRow: function (r) { detail(kind, r.key); } });
+}
+VIEWS.unit = function () { billView('unit'); };
+VIEWS.corp = function () { billView('corp'); };
+
+function detail(kind, key) {
+  var R = S.R, f = kind === 'unit' ? 'unit' : 'corp';
+  var sl = R.slotRows.filter(function (s) { return s.open && s[f] === key; });
+  var hr = R.hireRows.filter(function (h) { return h[f] === key; });
+  S.filters = S.filters || {}; delete S.filters[S.tab + ':d1']; delete S.filters[S.tab + ':d2'];   // 開くたびに絞り込みを戻す
+  $('dlgTitle').textContent = key + '　' + ymLabel(R.month) + '分の中身';
+  $('dlgBody').innerHTML = '<h4>枠料金の対象（' + sl.length + '枠）</h4><div id="d1"></div><h4>成功報酬の対象（入職 ' + hr.length + '人）</h4><div id="d2"></div>';
+  table($('d1'), [['レコード番号', function (s) { return s.id; }], ['施設', function (s) { return s.facility; }], ['資格グループ', function (s) { return s.group; }], ['役職', function (s) { return s.role; }], ['必要人数', function (s) { return s.need === undefined ? '' : f1(s.need); }, 'n'], ['決定済み', function (s) { return s.decided === undefined ? '' : f1(s.decided); }, 'n'], ['枠料金（円）', function (s) { return yen(s.fee); }, 'n', 0, function (s) { return s.fee; }]], sl);
+  table($('d2'), [['レコード番号', function (h) { return h.id; }], ['施設', function (h) { return h.facility; }], ['職種', function (h) { return h.job; }], ['区分', function (h) { return h.cat; }], ['入職日', function (h) { return fmtD(h.start); }], ['常勤換算', function (h) { return f1(h.fte); }, 'n'], ['成功報酬（円）', function (h) { return yen(h.fee); }, 'n', 0, function (h) { return Math.round(h.fee); }]], hr);
+  $('dlgCsv').onclick = function () { download(key + '_' + R.ym + '_内訳.csv', '枠\r\n' + $('d1')._csv() + '\r\n\r\n入職\r\n' + $('d2')._csv()); };
+  dlg.showModal();
+}
+
+/* 枠の一覧 */
+VIEWS.slots = function () {
+  var R = S.R, rows = R.slotRows, hist = (S.raw.hist && Object.keys(S.raw.hist).sort().reverse()) || [], at = S.slotAt || '';
+  if (at && S.raw.hist[at]) {
+    // 過去の時点：その日の募集枠アプリの中身で計算し直す
+    var snap = prepareSlots(rowsToObjects(table_(S.raw.files[S.raw.hist[at]].text)), S.M);
+    rows = snap.map(function (s) {
+      var st = slotOpenInMonth(s, R.month, S.idx[s.facility + '|' + s.group + '|' + s.role] || [], S.autoStart);
+      return { id: s.id, facility: s.facility, corp: s.corp, unit: s.unit, kubun: s.kubun, group: s.group, role: s.role, need: s.need, decided: st.decided, remain: st.remain, start: s.startDate, end: s.endDate, owner: s.owner, open: st.open, reason: st.reason, fee: st.open ? unitPrice_(S.M, 'slot', s.kubun) : 0 };
+    });
+    R = { closed: false, month: R.month };
+  }
+  var tools = hist.length ? '<label>時点 <select id="slotAt"><option value="">最新</option>' + hist.map(function (d) { return '<option' + (d === at ? ' selected' : '') + '>' + d + '</option>'; }).join('') + '</select></label>' : '';
+  var el = shell(tools, at ? at + '時点の募集枠アプリの中身です（入職は最新のデータで数えています）。' : R.closed ? '締め済みの月なので、締めの記録にある枠（＝請求した枠）だけを表示しています。' : '募集枠アプリの全件です。「決定済み」は新料金の開始（または募集開始）から、この月の1日より前までに入職した人の常勤換算の合計。「残り」が0以下になると、翌月から枠料金がかかりません。');
+  var cols = [['レコード番号', function (s) { return s.id; }], ['施設', function (s) { return s.facility; }], ['法人', function (s) { return s.corp; }], ['請求先', function (s) { return s.unit; }], ['区分', function (s) { return s.kubun; }], ['資格グループ', function (s) { return s.group; }], ['役職', function (s) { return s.role; }]];
+  if (!R.closed) cols = cols.concat([['必要人数', function (s) { return f1(s.need); }, 'n'], ['決定済み', function (s) { return s.decided === undefined ? '' : f1(s.decided); }, 'n'], ['残り', function (s) { return s.remain === undefined ? '' : f1(s.remain); }, 'n'], ['募集開始日', function (s) { return fmtD(s.start); }], ['募集終了日', function (s) { return fmtD(s.end); }], ['担当者', function (s) { return s.owner; }]]);
+  cols = cols.concat([['この月の枠料金', function (s) { return s.open ? '<span class="badge b-ok">対象</span>' : '<span class="badge b-sub">対象外</span>'; }, '', 1, function (s) { return s.open ? '対象' : '対象外'; }], ['対象外の理由', function (s) { return s.reason; }], ['枠料金（円）', function (s) { return s.fee ? yen(s.fee) : ''; }, 'n', 0, function (s) { return s.fee; }]]);
+  var fi = cols.length - 1;
+  table(el, cols, rows, { rowClass: function (s) { return s.open ? '' : 'dim'; },
+    total: function (v) { var t = ['合計（対象 ' + v.filter(function (s) { return s.open; }).length + '枠）']; t[fi] = yen(v.reduce(function (a, s) { return a + (s.fee || 0); }, 0)); return t; } });
+  if ($('slotAt')) $('slotAt').onchange = function () { S.slotAt = this.value; VIEWS.slots(); };
+};
+
+/* 枠の推移 */
+VIEWS.trend = function () {
+  var R = S.R, from = monthStart_(S.autoStart);
+  if (addMonths_(from, 12) < R.month) from = addMonths_(R.month, -12);
+  var ms = []; for (var i = 0; i < 13; i++) ms.push(addMonths_(from, i));
+  var res = ms.map(monthResult);
+  var keyF = S.trendBy === 'unit' ? 'unit' : 'corp';
+  var names = uniq([].concat.apply([], res.map(function (r) { return r.slotRows.filter(function (s) { return s.open; }).map(function (s) { return s[keyF]; }); })));
+  var rows = names.map(function (n) {
+    var o = { name: n, kubun: '', v: [], fee: [] };
+    res.forEach(function (r) { var sl = r.slotRows.filter(function (s) { return s.open && s[keyF] === n; }); if (sl[0]) o.kubun = sl[0].kubun; o.v.push(sl.length); o.fee.push(sl.reduce(function (a, s) { return a + s.fee; }, 0)); });
+    return o;
+  }).sort(function (a, b) { return (a.kubun === 'NS法人') - (b.kubun === 'NS法人') || a.name.localeCompare(b.name, 'ja'); });
+  var tools = '<select id="tb"><option value="corp">法人ごと</option><option value="unit"' + (keyF === 'unit' ? ' selected' : '') + '>請求先ごと</option></select>';
+  var el = shell(tools, '月ごとの枠料金の対象枠数です。「区分」で絞ると、医療法人等・NS法人それぞれの計が出ます。<span class="badge b-ok">済</span>＝締めの記録から（確定）。それ以外は、今のkintoneのデータで計算した見込みです（募集終了日や入職が入ると変わります）。');
+  var cols = [[keyF === 'unit' ? '請求先' : '法人', function (r) { return r.name; }], ['区分', function (r) { return r.kubun; }]].concat(ms.map(function (m, i) { return [ymKey_(m).replace('-', '/') + (res[i].closed ? ' <span class="badge b-ok">済</span>' : ''), function (r) { return r.v[i] || ''; }, 'n']; }));
+  table(el, cols, rows, { total: function (v) {
+    var sum = function (k, i) { return v.reduce(function (a, r) { return a + r[k][i]; }, 0); };
+    return [['枠数の合計', ''].concat(ms.map(function (_, i) { return sum('v', i); })), ['枠料金の合計（円）', ''].concat(ms.map(function (_, i) { return yen(sum('fee', i)); }))];
+  } });
+  $('tb').onchange = function () { S.trendBy = this.value; VIEWS.trend(); };
+};
+
+/* 入職一覧 */
+VIEWS.hires = function () {
+  var R = S.R;
+  var el = shell('', ymLabel(R.month) + 'に入職した人（成功報酬の対象）です。直すときはkintoneで。' + (R.closed ? '締め済みの月なので、締めの記録から表示しています。' : ''));
+  var cols = [['レコード番号', function (h) { return h.id; }], ['施設', function (h) { return h.facility; }], ['法人', function (h) { return h.corp; }], ['請求先', function (h) { return h.unit; }], ['職種', function (h) { return h.job; }], ['成功報酬の区分', function (h) { return h.cat; }]];
+  if (!R.closed) cols = cols.concat([['入職日', function (h) { return fmtD(h.start); }], ['雇用形態', function (h) { return h.emp; }]]);
+  cols = cols.concat([['常勤換算', function (h) { return h.fte === null ? '' : f1(h.fte); }, 'n']]);
+  if (!R.closed) cols = cols.concat([['応募経路', function (h) { return h.route; }], ['ステータス', function (h) { return h.status; }], ['担当（作成者）', function (h) { return h.owner; }]]);
+  cols.push(['成功報酬（円）', function (h) { return yen(h.fee); }, 'n', 0, function (h) { return Math.round(h.fee); }]);
+  var rows = R.hireRows.slice().sort(function (a, b) { return (a.corp || '').localeCompare(b.corp || '', 'ja') || (a.start || 0) - (b.start || 0); });
+  var fi = cols.length - 1, ci = cols.map(function (c) { return c[0]; }).indexOf('常勤換算');
+  table(el, cols, rows, { total: function (v) { var t = ['合計（' + v.length + '人）']; t[ci] = f1(v.reduce(function (a, h) { return a + (h.fte || 0); }, 0)); t[fi] = yen(v.reduce(function (a, h) { return a + h.fee; }, 0)); return t; } });
+};
+
+/* 要確認 */
+VIEWS.checks = function () {
+  var R = S.R, rows = R.checks;
+  var el = shell('', '締める前に0件にします。直すのは担当者がkintoneで。直したら、翌朝の自動取込（または手動の取込）でここから消えます。');
+  table(el, [['レコード番号', function (c) { return c.id; }], ['施設', function (c) { return c.facility; }], ['職種・資格グループ', function (c) { return c.job; }], ['入職日', function (c) { return fmtD(c.start); }], ['ステータス', function (c) { return c.status; }], ['担当（作成者）', function (c) { return c.owner; }], ['直すこと', function (c) { return '<span class="badge b-warn">' + esc(c.reason) + '</span>'; }, '', 1, function (c) { return c.reason; }]], rows);
+};
+
+/* 実績の推移（入職・紹介会社以外・応募） */
+VIEWS.actual = function () {
+  var metric = S.metric || 'hire', by = S.actBy || 'corp';
+  var first = new Date(2025, 9, 1), last = monthStart_(S.importedAt || new Date());
+  var ms = []; for (var m = first; m <= last; m = addMonths_(m, 1)) ms.push(m);
+  var key = function (d) { return d.getFullYear() * 12 + d.getMonth(); };
+  var k0 = key(first), map = {};
+  S.hires.forEach(function (h) {
+    var d, ok;
+    if (metric === 'apply' || metric === 'agency') { d = h.applied; ok = !!d && (metric === 'apply' || h.route === '人材紹介'); }
+    else { d = h.start; ok = h.valid && !!d && (metric === 'hire' || h.route !== '人材紹介'); }
+    if (!ok) return;
+    var i = key(d) - k0; if (i < 0 || i >= ms.length) return;
+    var n = (by === 'unit' ? h.unit : h.corp) || '（施設がマスタにない）';
+    (map[n] = map[n] || ms.map(function () { return 0; }))[i]++;
+  });
+  var kub = {}; S.hires.forEach(function (h) { var n = (by === 'unit' ? h.unit : h.corp) || '（施設がマスタにない）'; if (h.kubun) kub[n] = h.kubun; });
+  var rows = Object.keys(map).sort(function (a, b) { return a.localeCompare(b, 'ja'); }).map(function (n) { return { name: n, kubun: kub[n] || '', v: map[n] }; });
+  var tools = '<select id="am"><option value="hire">入職（人）</option><option value="nonag">うち紹介会社以外（人）</option><option value="apply">応募（件）</option><option value="agency">うち人材紹介からの応募（件）</option></select><select id="ab"><option value="corp">法人ごと</option><option value="unit">請求先ごと</option></select>';
+  var el = shell(tools, '2025年10月以降の、kintoneの実績です（医師・対象外の施設を含む応募も数えます。入職は成功報酬の対象になる人だけ）。法人への説明の材料に使えます。');
+  var cols = [[by === 'unit' ? '請求先' : '法人', function (r) { return r.name; }], ['区分', function (r) { return r.kubun; }]].concat(ms.map(function (m, i) { return [ymKey_(m).replace('-', '/'), function (r) { return r.v[i] || ''; }, 'n']; })).concat([['合計', function (r) { return r.v.reduce(function (a, b) { return a + b; }, 0); }, 'n']]);
+  table(el, cols, rows, { total: function (v) {
+    var t = ['合計', ''].concat(ms.map(function (_, i) { return v.reduce(function (a, r) { return a + r.v[i]; }, 0); }));
+    t.push(t.slice(2).reduce(function (a, b) { return a + b; }, 0)); return t;
+  } });
+  $('am').value = metric; $('ab').value = by;
+  $('am').onchange = function () { S.metric = this.value; VIEWS.actual(); };
+  $('ab').onchange = function () { S.actBy = this.value; VIEWS.actual(); };
+};
+
+/* 締めの記録 */
+VIEWS.closed = function () {
+  var rows = Object.keys(S.closed).sort().reverse().map(function (ym) {
+    var c = S.closed[ym], r = { ym: ym, at: c.at, slots: 0, hires: 0, slotFee: 0, successFee: 0 };
+    c.rows.forEach(function (x) { if (x['種類'] === '枠') { r.slots++; r.slotFee += Number(x['金額（円）']) || 0; } else { r.hires++; r.successFee += Number(x['金額（円）']) || 0; } });
+    return r;
+  });
+  var el = shell('', '締めた月ごとに、請求した枠・入職をレコード番号つきで残しています。締め直す場合は、SharePointの「締めの記録」フォルダからその月のファイルを消してください。翌朝の更新から反映されます。');
+  table(el, [['対象月', function (r) { return r.ym.replace('-', '年') + '月分'; }], ['締めた日時', function (r) { return r.at ? new Date(r.at).toLocaleString('ja-JP') : ''; }], ['枠数', function (r) { return r.slots; }, 'n'], ['入職（人）', function (r) { return r.hires; }, 'n'], ['枠料金（円）', function (r) { return yen(r.slotFee); }, 'n', 0, function (r) { return r.slotFee; }], ['成功報酬（円）', function (r) { return yen(r.successFee); }, 'n', 0, function (r) { return Math.round(r.successFee); }], ['請求額（円）', function (r) { return '<b>' + yen(r.slotFee + r.successFee) + '</b>'; }, 'n', 1, function (r) { return Math.round(r.slotFee + r.successFee); }]], rows,
+    { onRow: function (r) { $('month').value = r.ym; S.tab = 'unit'; render(); } });
+};
+
+/* 使い方 */
+VIEWS.help = function () {
+  $('view').innerHTML = '<div class="help">' +
+    '<h3>このアプリの目的</h3><p>kintoneに入っている「募集枠」と「応募・入職」から、法人・請求先ごとの請求額（枠料金＋成功報酬）を自動で計算し、月ごとに確定（締め）して記録します。入力はすべてkintoneで行い、このアプリでは入力しません。</p>' +
+    '<h3>データの流れ</h3><ol><li>メンバーがkintoneに入力する（募集枠アプリ／候補者アプリ）</li><li>小迫さんのGASが、必要な項目だけをSharePointの「データ」フォルダに置く（氏名・電話番号・メールは含めない）</li><li>毎朝7時に、小松さんのPCがデータを暗号化してGitHubに送る</li><li>このアプリがそのデータを読んで、請求額を計算する</li><li>小松さんが月初に内容を確認して「この月を締める」を押す → 締めの記録のCSVができるので、SharePointの「締めの記録」フォルダに保存する</li></ol>' +
+    '<h3>だれが何をするか</h3><table><tr><th>だれ</th><th>いつ</th><th>やること</th></tr>' +
+    '<tr><td>メンバー</td><td>随時</td><td>募集枠アプリ：枠ができたら登録、充足・中止したら募集終了日を入れる<br>候補者アプリ：入職日、雇用形態、非常勤なら週の所定労働時間を入れる</td></tr>' +
+    '<tr><td>メンバー</td><td>月末〜月初</td><td>「要確認」タブで自分の分を見て、kintoneを直す</td></tr>' +
+    '<tr><td>小松さん</td><td>月初（請求前）</td><td>①締める月を選ぶ ②要確認が0件か見る ③請求額を見て、気になる行はクリックして中身を確認 ④「この月を締める」 ⑤「請求額（請求先ごと）」をCSVで保存して、請求のとりまとめへ</td></tr></table>' +
+    '<h3>絞り込み（フィルター）</h3><ul><li>どの表も、見出しの▼から値を選んで絞り込めます（Excelのフィルターと同じ）。複数の列を組み合わせられます</li><li>左上の「キーワードで絞り込み」は、すべての列から探します</li><li>合計の行は、表示中の行だけで計算し直します。CSVも表示中の行だけを保存します</li><li>絞り込みは、締める月を切り替えても残ります。「フィルターをすべて解除」で戻せます</li></ul>' +
+    '<h3>計算のルール</h3><ul>' +
+    '<li>1枠＝施設 × 資格グループ × 役職（常勤・非常勤は分けない）。特定施設（黒磯・荻窪・姉崎・ラゾス新潟東・リヤンドファミーユ藤枝・京都伏見）は、訪問看護師を別の枠（看護師（訪問））にする</li>' +
+    '<li>枠料金：月の途中で募集を始めた枠はその月から、月の途中で終了した枠はその月まで請求。その月の1日より前の入職（常勤換算）で必要人数に達したら、その月から対象外</li>' +
+    '<li>成功報酬：その月に入職した人。常勤＝1.0、非常勤＝週の所定労働時間÷40（小数第1位で四捨五入、上限1.0）。必要人数を超えた入職も対象</li>' +
+    '<li>単価：枠料金 9万円／月、成功報酬 看護師系27万・セラピスト・医療専門職27万・介護系15万・間接9万（NS法人は3分の1）。医師・定額契約・対象外の施設は除く</li>' +
+    '<li>締めた月は、締めの記録から表示します。あとでkintoneを直しても、請求済みの額は変わりません</li></ul>' +
+    '<h3>マスタを変えるとき</h3><p>施設の追加、法人・請求先の変更、単価の変更は、SharePointの「マスタ」フォルダのCSV（マスタ_施設・マスタ_職種・マスタ_資格グループ・マスタ_単価・設定）をExcelで直し、「CSV UTF-8」で保存します。翌朝の更新から反映されます。</p>' +
+    '</div>';
+};
+
+/* ---------- 締め：締めの記録のCSVを作る ---------- */
+$('month').onchange = render;
+function csvLine(a) { return a.map(function (v) { v = String(v === null || v === undefined ? '' : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(','); }
+$('closeBtn').onclick = function () {
+  var R = S.R;
+  var msg = ymLabel(R.month) + '分を締めます。\n\n枠 ' + R.tot.slots + '枠／入職 ' + R.tot.heads + '人／請求額 ' + yen(R.tot.slotFee + R.tot.successFee) + '円\n\n「closing_' + R.ym + '.csv」（締めの記録）ができるので、SharePointの「締めの記録」フォルダに保存してください。翌朝の更新から、この月は締めの記録から表示されます。';
+  if (R.checks.length) msg = '要確認が ' + R.checks.length + ' 件残っています。\n\n' + msg;
+  if (!confirm(msg)) return;
+  var now = new Date(), stamp = now.getFullYear() + '-' + ('0' + (now.getMonth() + 1)).slice(-2) + '-' + ('0' + now.getDate()).slice(-2) + ' ' + ('0' + now.getHours()).slice(-2) + ':' + ('0' + now.getMinutes()).slice(-2), add = [];
+  R.slotRows.filter(function (s) { return s.open; }).forEach(function (s) { add.push([R.ym + '分', '枠', String(s.id), s.facility, s.corp, s.unit, s.kubun, s.group, s.role, 1, s.fee, stamp]); });
+  R.hireRows.forEach(function (h) { add.push([R.ym + '分', '入職', String(h.id), h.facility, h.corp, h.unit, h.kubun, h.cat, h.job, h.fte === null ? 0 : h.fte, Math.round(h.fee), stamp]); });
+  var text = [CLOSED_HEADER].concat(add).map(csvLine).join('\r\n');
+  if (!DEMO) download('closing_' + R.ym + '.csv', text);
+  S.raw.closed.r = S.raw.closed.r.concat(add);   // この画面では、すぐ締め済みとして表示する
+  init(S.raw, R.ym);
+  if (!DEMO) alert('「closing_' + R.ym + '.csv」（締めの記録）を保存しました（ダウンロード フォルダ）。\nSharePointの「締めの記録」フォルダに移してください。移さないと、明日の更新で締める前の表示に戻ります。');
+};
+
+/* ---------- データの読み込み（GitHubに置いた暗号化データ） ---------- */
+var CLOSED_HEADER = ['対象月', '種類', 'レコード番号', '施設', '法人', '請求先', '区分', '資格グループ／成功報酬の区分', '役職／職種', '枠数／常勤換算', '金額（円）', '締めた日時'];
+var ALIAS = { '必要人数（常勤換算）': '必要人数', '募集終了日（充足・中止）': '募集終了日', '$id': 'レコード番号', 'レコード番号（自動）': 'レコード番号' };
+function parseCSV(text) {
+  text = text.replace(/^﻿/, '');
+  var rows = [], row = [], f = '', q = false;
+  for (var i = 0; i < text.length; i++) {
+    var c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true;
+    else if (c === ',') { row.push(f); f = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(f); rows.push(row); row = []; f = ''; }
+    else f += c;
+  }
+  if (f !== '' || row.length) { row.push(f); rows.push(row); }
+  return rows.filter(function (r) { return r.join('') !== ''; });
+}
+function table_(text) { var v = parseCSV(text); return { h: (v[0] || []).map(function (k) { k = k.trim(); return ALIAS[k] || k; }), r: v.slice(1) }; }
+function b64(s) { var b = atob(s), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+async function decryptBundle(enc, password) {
+  var salt = b64(enc.salt), iv = b64(enc.iv), ct = b64(enc.ct), mac = b64(enc.mac);
+  var base = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+  var bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: salt, iterations: enc.iter, hash: 'SHA-256' }, base, 512));
+  var hk = await crypto.subtle.importKey('raw', bits.slice(32), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
+  var both = new Uint8Array(iv.length + ct.length); both.set(iv); both.set(ct, iv.length);
+  if (!(await crypto.subtle.verify('HMAC', hk, mac, both))) throw new Error('password');
+  var ak = await crypto.subtle.importKey('raw', bits.slice(0, 32), { name: 'AES-CBC' }, false, ['decrypt']);
+  var gz = await crypto.subtle.decrypt({ name: 'AES-CBC', iv: iv }, ak, ct);
+  var plain = await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  return JSON.parse(plain);
+}
+function rawFromBundle(B) {
+  var F = {}; B.files.forEach(function (f) { F[f.path] = f; });
+  var need = ['データ/募集枠.csv', 'データ/応募入職.csv', 'マスタ/マスタ_施設.csv', 'マスタ/マスタ_職種.csv', 'マスタ/マスタ_資格グループ.csv', 'マスタ/マスタ_単価.csv'];
+  var miss = need.filter(function (p) { return !F[p]; });
+  if (miss.length) throw new Error('SharePointのフォルダに、次のファイルがありません：\n' + miss.join('\n'));
+  var settings = {};
+  if (F['マスタ/設定.csv']) parseCSV(F['マスタ/設定.csv'].text).forEach(function (r) { if (r[0]) settings[r[0].trim()] = (r[1] || '').trim(); });
+  var mt = [F['データ/募集枠.csv'].mtime, F['データ/応募入職.csv'].mtime].sort()[0];
+  settings['取込日時'] = mt;
+  var closed = { h: CLOSED_HEADER, r: [] }, hist = {};
+  B.files.forEach(function (f) {
+    if (f.path.indexOf('締めの記録/') === 0 && /\.csv$/i.test(f.path)) closed.r = closed.r.concat(parseCSV(f.text).slice(1));
+    var m = f.path.match(/^データ\/履歴\/募集枠_(\d{4})(\d{2})(\d{2})\.csv$/);
+    if (m) hist[m[1] + '-' + m[2] + '-' + m[3]] = f.path;
+  });
+  return { fac: parseCSV(F['マスタ/マスタ_施設.csv'].text), job: parseCSV(F['マスタ/マスタ_職種.csv'].text), grp: parseCSV(F['マスタ/マスタ_資格グループ.csv'].text), price: parseCSV(F['マスタ/マスタ_単価.csv'].text),
+    cand: table_(F['データ/応募入職.csv'].text), slot: table_(F['データ/募集枠.csv'].text), settings: settings, closed: closed, files: F, hist: hist, generatedAt: B.generatedAt };
+}
+async function openWith(enc, password, keep) {
+  var B = await decryptBundle(enc, password);
+  try { if (keep) localStorage.setItem('saiyo-pw', password); else localStorage.removeItem('saiyo-pw'); } catch (e) {}
+  $('login').hidden = true; $('loading').hidden = false; $('loading').textContent = '計算しています…';
+  setTimeout(function () { try { init(rawFromBundle(B)); } catch (e) { $('loading').textContent = e.message; } }, 0);
+}
+async function start() {
+  if (DEMO) { init(DEMO); return; }
+  var enc;
+  try { var res = await fetch('data.enc.json?t=' + Date.now(), { cache: 'no-store' }); if (!res.ok) throw new Error(res.status); enc = await res.json(); }
+  catch (e) { $('loading').textContent = 'データ（data.enc.json）が見つかりません。PCの更新が一度も成功していない可能性があります。'; return; }
+  var saved = null; try { saved = localStorage.getItem('saiyo-pw'); } catch (e) {}
+  if (saved) { try { await openWith(enc, saved, true); return; } catch (e) { try { localStorage.removeItem('saiyo-pw'); } catch (x) {} } }
+  $('loading').hidden = true; $('login').hidden = false; $('pw').focus();
+  $('pwBtn').onclick = async function () {
+    $('pwErr').textContent = ''; $('pwBtn').disabled = true;
+    try { await openWith(enc, $('pw').value, $('pwKeep').checked); }
+    catch (e) { $('pwErr').textContent = e.message === 'password' ? 'パスワードが違います。' : '開けませんでした：' + e.message; }
+    $('pwBtn').disabled = false;
+  };
+}
+start();
+</script>
+</body>
+</html>
