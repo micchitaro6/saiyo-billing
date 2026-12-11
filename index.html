@@ -38,6 +38,8 @@ td.n,th.n{text-align:right}
 tr.total td{font-weight:bold;background:#fafbfc;position:sticky;bottom:0}
 tbody tr.link{cursor:pointer}tbody tr.link:hover td{background:var(--accent-weak)}
 tr.dim td{color:#9aa4ae}
+td.wk-a,th.wk-a{border-left:1.5px solid #8a96a3}
+td.wk-b,th.wk-b{border-left:1px dashed #b8c0c8}
 th .fb{margin-left:4px;border:1px solid var(--line);background:#fff;border-radius:4px;padding:0 4px;font-size:10px;line-height:16px;color:var(--sub);vertical-align:middle}
 th .fb.on{background:var(--accent);border-color:var(--accent);color:#fff}
 .fpop{position:absolute;z-index:50;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 24px rgba(0,0,0,.18);width:270px;padding:10px;font-size:13px}
@@ -169,7 +171,8 @@ function prepareCandidates(cand, M) {
       id: c['レコード番号'], facility: c['拠点'], job: c['職種'], corp: f ? f.corp : '', kubun: f ? f.kubun : '',
       unit: f ? f.unit : '', group: group, role: j ? j.role : '', cat: j ? j.cat : '', emp: emp, fte: fte,
       status: c['現在のステータス'], result: c['最終結果'], applied: toDate_(c['応募日']), offered: toDate_(c['内定日']),
-      start: start, route: c['応募経路カテゴリ'], owner: c['作成者'], isHireStatus: isHireStatus, valid: !!valid
+      start: start, route: c['応募経路カテゴリ'], owner: c['作成者'], isHireStatus: isHireStatus, valid: !!valid,
+      noNsi: /\S/.test(String(c['NSI未介入'] || '')) && !/^(false|0|いいえ)$/i.test(String(c['NSI未介入']).trim())
     };
   });
 }
@@ -202,21 +205,135 @@ function indexHires_(hires) {
   return idx;
 }
 
-/** 枠1つが、月mに枠料金の対象かどうか（理由つき）。hiresは全件でも、indexHires_で絞ったものでもよい */
-function slotOpenInMonth(slot, m, hires, autoStart) {
+/**
+ * 枠1つが、月mに枠料金の対象かどうか（理由つき）。
+ * 内定承諾（決定者の名簿に載った日）で必要人数に達したら、承諾の翌月から対象外。
+ * 辞退（名簿から消えた日）があれば、辞退した月から対象に戻る。
+ * 残りの引数は互換のため（使わない）。履歴は buildHistory_ で S に用意する。
+ */
+function slotOpenInMonth(slot, m) {
   if (!slot.billable) return { open: false, reason: slot.known ? '対象外' : '施設がマスタにない' };
   var ms = monthStart_(m), me = monthEnd_(m);
   if (slot.startDate && slot.startDate > me) return { open: false, reason: '募集開始前' };
   if (slot.endDate && slot.endDate < ms) return { open: false, reason: '募集終了' };
-  var from = slot.startDate && slot.startDate > autoStart ? slot.startDate : autoStart;
-  var decided = 0;
-  hires.forEach(function (h) {
-    if (!h.valid || h.fte === null) return;
-    if (h.facility === slot.facility && h.group === slot.group && h.role === slot.role && h.start >= from && h.start < ms) decided += h.fte;
+  var from = slotFrom_(slot), need = needForMonth_(slot, ms, me), decided = 0;
+  decOf_(slot).forEach(function (p) {
+    if (!eligible_(p, from)) return;
+    if (p.t < ms && (!p.end || p.end > me)) decided += p.fte;
   });
-  var remain = round1_(slot.need - decided);
-  if (remain <= 0) return { open: false, reason: '充足（入職で必要人数に到達）', decided: decided };
-  return { open: true, reason: '', decided: decided, remain: remain };
+  decided = round1_(decided);
+  var remain = round1_(need - decided);
+  if (remain <= 0) return { open: false, reason: '充足（前月までの内定承諾でオーダー人数に到達）', decided: decided, remain: remain, need: need };
+  return { open: true, reason: '', decided: decided, remain: remain, need: need };
+}
+
+/* ---------- 履歴（毎日の名簿）から、内定承諾した日・辞退した日を割り出す ---------- */
+var HIST = { dec: {}, snaps: [], mode: '' };
+function slotKey_(o) { return o.facility + '|' + o.group + '|' + o.role; }
+function slotFrom_(slot) { return slot.startDate && slot.startDate > S.autoStart ? slot.startDate : S.autoStart; }
+function decOf_(slot) { return HIST.dec[slotKey_(slot)] || []; }
+/* この枠の「決定」に数える人か：新料金の開始（再募集なら募集開始日）以降に内定承諾した人だけ。
+   新料金の開始より前に承諾した人は引かない（移行時の必要人数は、その時点の残として入っているため） */
+function eligible_(p, from) { return !!p.t && p.t >= from; }
+/* 募集枠の履歴：日付dの時点の必要人数（その日までで最新の履歴。なければ null） */
+function needAt_(id, d) {
+  var v = null;
+  for (var i = 0; i < HIST.snaps.length && HIST.snaps[i].d <= d; i++) { var x = HIST.snaps[i].by[id]; if (x) v = x.need; }
+  return v;
+}
+function needFirst_(id) { for (var i = 0; i < HIST.snaps.length; i++) { var x = HIST.snaps[i].by[id]; if (x) return x.need; } return null; }
+function needF_(slot, d) { var v = needAt_(String(slot.id), d); if (v === null) v = needFirst_(String(slot.id)); return v === null ? slot.need : v; }
+/* 月の必要人数：月初の時点と、月中に書き換えた値のうち大きいほう（月の途中でオーダーが増えた・減った月も請求） */
+function needForMonth_(slot, ms, me) {
+  if (!slot._cur) return slot.need;
+  var id = String(slot.id), v = [needAt_(id, ms)];
+  HIST.snaps.forEach(function (sn) { if (sn.d > ms && sn.d <= me && sn.by[id]) v.push(sn.by[id].need); });
+  v = v.filter(function (x) { return x !== null; });
+  if (!v.length) { var f = needFirst_(id); v = [f === null ? slot.need : f]; }
+  return Math.max.apply(null, v);
+}
+function buildHistory_(raw) {
+  var M = S.M, byId = {};
+  S.hires.forEach(function (h) { byId[String(h.id)] = h; });
+  var imp = toDate_(S.importedAt || new Date());
+  // 決定者の名簿（日付ごと）
+  var snaps = Object.keys(raw.dec || {}).sort().map(function (d) {
+    var t = table_(raw.files[raw.dec[d]].text), i = t.h.indexOf('レコード番号'), set = {};
+    t.r.forEach(function (r) { var id = String(r[i] || '').trim(); if (id) set[id] = true; });
+    return { d: toDate_(d), set: set };
+  });
+  var iv = {}, firstDay = snaps.length ? snaps[0].d : null;
+  if (!snaps.length) {
+    // 履歴がまだない：今のステータスだけで判定（承諾した日の代わりに内定日、なければ入職日）
+    HIST.mode = 'nohist';
+    S.hires.forEach(function (h) { if (h.isHireStatus && (h.offered || h.start)) iv[h.id] = [{ t: h.offered || h.start, end: null }]; });
+  } else {
+    HIST.mode = 'hist';
+    // 名簿より新しい応募入職.csvがあれば、それも1日分の名簿として足す
+    if (imp > snaps[snaps.length - 1].d) { var set = {}; S.hires.forEach(function (h) { if (h.isHireStatus) set[String(h.id)] = true; }); snaps.push({ d: imp, set: set }); }
+    var open = {};
+    snaps.forEach(function (sn, k) {
+      Object.keys(sn.set).forEach(function (id) {
+        if (open[id]) return;
+        var t = sn.d;
+        if (k === 0) { var h = byId[id]; t = (h && (h.offered || h.start)) || sn.d; if (t > sn.d) t = sn.d; }  // 履歴を始めた日にすでにいた人
+        open[id] = { t: t, end: null }; (iv[id] = iv[id] || []).push(open[id]);
+      });
+      Object.keys(open).forEach(function (id) { if (!sn.set[id]) { open[id].end = sn.d; delete open[id]; } });
+    });
+  }
+  HIST.firstDay = firstDay;
+  HIST.dec = {};
+  Object.keys(iv).forEach(function (id) {
+    var h = byId[id]; if (!h) return;
+    var f = M.fac[h.facility];
+    if (!f || !f.kubun || f.kubun === '対象外' || !h.cat || h.cat === '対象外') return;
+    iv[id].forEach(function (x) {
+      (HIST.dec[slotKey_(h)] = HIST.dec[slotKey_(h)] || []).push({ id: id, fte: h.fte === null ? 0 : h.fte, t: x.t, end: x.end, start: h.start, owner: h.owner });
+    });
+  });
+  // 募集枠の履歴（日付ごとの必要人数・開始日・終了日）。今の募集枠.csvを最新の時点として足す
+  var one = function (r) { return { need: Number(r['必要人数']) || 0, start: toDate_(r['募集開始日']), end: toDate_(r['募集終了日']) }; };
+  HIST.snaps = Object.keys(raw.hist || {}).sort().map(function (d) {
+    var by = {}; rowsToObjects(table_(raw.files[raw.hist[d]].text)).forEach(function (r) { by[String(r['レコード番号'])] = one(r); });
+    return { d: toDate_(d), by: by };
+  });
+  var cur = {}; S.slots.forEach(function (s) { s._cur = true; cur[String(s.id)] = { need: s.need, start: s.startDate, end: s.endDate }; });
+  var L = HIST.snaps[HIST.snaps.length - 1];
+  if (L && L.d >= imp) L.by = cur; else HIST.snaps.push({ d: imp, by: cur });
+}
+/* 今の残（オーダー − 辞退していない決定） */
+function remainNow_(s) {
+  var from = slotFrom_(s);
+  return round1_(s.need - decOf_(s).reduce(function (a, p) { return a + (eligible_(p, from) && !p.end ? p.fte : 0); }, 0));
+}
+/* 募集枠の状態の要確認（月mの分） */
+function slotStateChecks_(m) {
+  var out = [], ms = monthStart_(m);
+  var push = function (s, reason) { out.push({ id: '枠' + s.id, facility: s.facility, job: s.group + '／' + s.role, start: null, status: '', result: '', owner: s.owner, reason: reason }); };
+  // 内定承諾済みの非常勤で週の所定労働時間が空欄：常勤換算0として数えるので、残と枠料金がずれる（入職月の分は上の判定で出る）
+  S.hires.forEach(function (h) {
+    if (h.status !== '内定承諾済み' || h.fte !== null || !h.cat || h.cat === '対象外' || !S.M.fac[h.facility]) return;
+    if (h.start && h.start.getFullYear() === m.getFullYear() && h.start.getMonth() === m.getMonth()) return;
+    if (!((h.offered && h.offered >= S.blankCheckFrom) || (h.applied && h.applied >= S.blankCheckFrom))) return;
+    out.push({ id: h.id, facility: h.facility, job: h.job, start: h.start, status: h.status, result: h.result, owner: h.owner, reason: '非常勤なのに週の所定労働時間が空欄' });
+  });
+  S.slots.forEach(function (s) {
+    if (!s.billable) return;
+    var from = slotFrom_(s), r = remainNow_(s);
+    if (s.endDate) {
+      if (s.endDate < ms) return;  // 前の月までに終わった募集は出さない
+      var wd = decOf_(s).some(function (p) { return eligible_(p, from) && p.end && p.end >= s.endDate; });
+      if (wd) push(s, '募集枠：終了した募集で辞退が出た（法人に補充するかを確認）');
+      else if (r > 0) push(s, '募集枠：残があるのに募集終了日が入っている（中止なら問題なし）');
+    } else {
+      if (s.need > 0 && r <= 0) push(s, '募集枠：残が0なのに募集終了日が空欄');
+      var prevEnd = null;
+      HIST.snaps.forEach(function (sn) { var x = sn.by[String(s.id)]; if (x && x.end) prevEnd = x.end; });
+      if (prevEnd && (!s.startDate || s.startDate <= prevEnd)) push(s, '募集枠：再募集したのに募集開始日が前のまま');
+    }
+  });
+  return out;
 }
 
 /**
@@ -245,7 +362,7 @@ function computeMonth(M, hires, slots, opts) {
   });
   var monthHires = hires.filter(function (h) {
     if (closed) return closed.hireIds.indexOf(String(h.id)) >= 0;
-    return h.valid && h.start && h.start.getFullYear() === m.getFullYear() && h.start.getMonth() === m.getMonth();
+    return h.valid && !h.noNsi && h.start && h.start.getFullYear() === m.getFullYear() && h.start.getMonth() === m.getMonth();  // NSI未介入は成功報酬なし（枠の残からは引く）
   });
   var byCorp = {}, byUnit = {};
   function bucket(map, key, kubun, kaikei) {
@@ -318,7 +435,7 @@ var DEMO = null;
 var S = {};            // 状態
 var TABS = [
   ['unit', '請求額（請求先ごと）'], ['corp', '請求額（法人ごと・全社Excelの表記）'], ['slots', '枠の一覧'], ['trend', '枠の推移'],
-  ['hires', '入職一覧'], ['checks', '要確認'], ['actual', '実績の推移'], ['closed', '締めの記録'], ['help', '使い方']
+  ['weekly', '残採用数（週次）'], ['hires', '入職一覧'], ['checks', '要確認'], ['actual', '実績の推移'], ['closed', '締めの記録'], ['help', '使い方']
 ];
 var $ = function (id) { return document.getElementById(id); };
 var esc = function (s) { return String(s === null || s === undefined ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
@@ -349,6 +466,7 @@ function init(raw, keepMonth) {
     if (r['種類'] === '枠') S.closed[ym].slotIds.push(String(r['レコード番号']));
     if (r['種類'] === '入職') S.closed[ym].hireIds.push(String(r['レコード番号']));
   });
+  buildHistory_(raw);
   // 締める月の選択肢：新料金の開始月 〜 今月の翌月
   var now = new Date(), months = [], m = monthStart_(S.autoStart), last = addMonths_(now, 1);
   while (m <= last) { months.push(new Date(m)); m = addMonths_(m, 1); }
@@ -371,12 +489,12 @@ function init(raw, keepMonth) {
 function monthResult(m) {
   var ym = ymKey_(m), c = S.closed[ym];
   var base = computeMonth(S.M, S.hires, S.slots, { month: m, autoStart: S.autoStart, importedAt: S.importedAt || new Date(), blankCheckFrom: S.blankCheckFrom, closed: {} });
-  var res = { month: m, ym: ym, closed: !!c, checks: base.checks };
+  var res = { month: m, ym: ym, closed: !!c, checks: base.checks.concat(slotStateChecks_(m)) };
   if (!c) {
     res.byCorp = base.byCorp; res.byUnit = base.byUnit;
     res.slotRows = S.slots.map(function (s) {
       var st = slotOpenInMonth(s, m, S.idx[s.facility + '|' + s.group + '|' + s.role] || [], S.autoStart);
-      return { id: s.id, facility: s.facility, corp: s.corp, unit: s.unit, kubun: s.kubun, group: s.group, role: s.role, need: s.need, decided: st.decided, remain: st.remain, start: s.startDate, end: s.endDate, owner: s.owner, open: st.open, reason: st.reason, fee: st.open ? unitPrice_(S.M, 'slot', s.kubun) : 0 };
+      return { id: s.id, facility: s.facility, corp: s.corp, unit: s.unit, kubun: s.kubun, group: s.group, role: s.role, need: st.need === undefined ? s.need : st.need, decided: st.decided, remain: st.remain, start: s.startDate, end: s.endDate, owner: s.owner, open: st.open, reason: st.reason, fee: st.open ? unitPrice_(S.M, 'slot', s.kubun) : 0 };
     });
     res.hireRows = base.monthHires.map(function (h) {
       return { id: h.id, facility: h.facility, corp: h.corp, unit: h.unit, kubun: h.kubun, job: h.job, cat: h.cat, start: h.start, emp: h.emp, fte: h.fte, route: h.route, owner: h.owner, status: h.status, fee: unitPrice_(S.M, h.cat, h.kubun) * (h.fte || 0) };
@@ -570,7 +688,7 @@ function detail(kind, key) {
   S.filters = S.filters || {}; delete S.filters[S.tab + ':d1']; delete S.filters[S.tab + ':d2'];   // 開くたびに絞り込みを戻す
   $('dlgTitle').textContent = key + '　' + ymLabel(R.month) + '分の中身';
   $('dlgBody').innerHTML = '<h4>枠料金の対象（' + sl.length + '枠）</h4><div id="d1"></div><h4>成功報酬の対象（入職 ' + hr.length + '人）</h4><div id="d2"></div>';
-  table($('d1'), [['レコード番号', function (s) { return s.id; }], ['施設', function (s) { return s.facility; }], ['資格グループ', function (s) { return s.group; }], ['役職', function (s) { return s.role; }], ['必要人数', function (s) { return s.need === undefined ? '' : f1(s.need); }, 'n'], ['決定済み', function (s) { return s.decided === undefined ? '' : f1(s.decided); }, 'n'], ['枠料金（円）', function (s) { return yen(s.fee); }, 'n', 0, function (s) { return s.fee; }]], sl);
+  table($('d1'), [['レコード番号', function (s) { return s.id; }], ['施設', function (s) { return s.facility; }], ['資格グループ', function (s) { return s.group; }], ['役職', function (s) { return s.role; }], ['オーダー人数（常勤換算）', function (s) { return s.need === undefined ? '' : f1(s.need); }, 'n'], ['決定済み', function (s) { return s.decided === undefined ? '' : f1(s.decided); }, 'n'], ['枠料金（円）', function (s) { return yen(s.fee); }, 'n', 0, function (s) { return s.fee; }]], sl);
   table($('d2'), [['レコード番号', function (h) { return h.id; }], ['施設', function (h) { return h.facility; }], ['職種', function (h) { return h.job; }], ['区分', function (h) { return h.cat; }], ['入職日', function (h) { return fmtD(h.start); }], ['常勤換算', function (h) { return f1(h.fte); }, 'n'], ['成功報酬（円）', function (h) { return yen(h.fee); }, 'n', 0, function (h) { return Math.round(h.fee); }]], hr);
   $('dlgCsv').onclick = function () { download(key + '_' + R.ym + '_内訳.csv', '枠\r\n' + $('d1')._csv() + '\r\n\r\n入職\r\n' + $('d2')._csv()); };
   dlg.showModal();
@@ -584,14 +702,14 @@ VIEWS.slots = function () {
     var snap = prepareSlots(rowsToObjects(table_(S.raw.files[S.raw.hist[at]].text)), S.M);
     rows = snap.map(function (s) {
       var st = slotOpenInMonth(s, R.month, S.idx[s.facility + '|' + s.group + '|' + s.role] || [], S.autoStart);
-      return { id: s.id, facility: s.facility, corp: s.corp, unit: s.unit, kubun: s.kubun, group: s.group, role: s.role, need: s.need, decided: st.decided, remain: st.remain, start: s.startDate, end: s.endDate, owner: s.owner, open: st.open, reason: st.reason, fee: st.open ? unitPrice_(S.M, 'slot', s.kubun) : 0 };
+      return { id: s.id, facility: s.facility, corp: s.corp, unit: s.unit, kubun: s.kubun, group: s.group, role: s.role, need: st.need === undefined ? s.need : st.need, decided: st.decided, remain: st.remain, start: s.startDate, end: s.endDate, owner: s.owner, open: st.open, reason: st.reason, fee: st.open ? unitPrice_(S.M, 'slot', s.kubun) : 0 };
     });
     R = { closed: false, month: R.month };
   }
   var tools = hist.length ? '<label>時点 <select id="slotAt"><option value="">最新</option>' + hist.map(function (d) { return '<option' + (d === at ? ' selected' : '') + '>' + d + '</option>'; }).join('') + '</select></label>' : '';
-  var el = shell(tools, at ? at + '時点の募集枠アプリの中身です（入職は最新のデータで数えています）。' : R.closed ? '締め済みの月なので、締めの記録にある枠（＝請求した枠）だけを表示しています。' : '募集枠アプリの全件です。「決定済み」は新料金の開始（または募集開始）から、この月の1日より前までに入職した人の常勤換算の合計。「残り」が0以下になると、翌月から枠料金がかかりません。');
+  var el = shell(tools, at ? at + '時点の募集枠アプリの中身です（入職は最新のデータで数えています）。' : R.closed ? '締め済みの月なので、締めの記録にある枠（＝請求した枠）だけを表示しています。' : '募集枠アプリの全件です。「オーダー人数（常勤換算）」はこの月のオーダー人数（kintoneの必要人数。月の途中で書き換えた場合は大きいほう）。「決定済み」は、新料金の開始（再募集なら募集開始日）から前月末までに内定承諾し、この月の末までに辞退していない人の常勤換算の合計。「残り」が0以下の月は、枠料金がかかりません。');
   var cols = [['レコード番号', function (s) { return s.id; }], ['施設', function (s) { return s.facility; }], ['法人', function (s) { return s.corp; }], ['請求先', function (s) { return s.unit; }], ['区分', function (s) { return s.kubun; }], ['資格グループ', function (s) { return s.group; }], ['役職', function (s) { return s.role; }]];
-  if (!R.closed) cols = cols.concat([['必要人数', function (s) { return f1(s.need); }, 'n'], ['決定済み', function (s) { return s.decided === undefined ? '' : f1(s.decided); }, 'n'], ['残り', function (s) { return s.remain === undefined ? '' : f1(s.remain); }, 'n'], ['募集開始日', function (s) { return fmtD(s.start); }], ['募集終了日', function (s) { return fmtD(s.end); }], ['担当者', function (s) { return s.owner; }]]);
+  if (!R.closed) cols = cols.concat([['オーダー人数（常勤換算）', function (s) { return f1(s.need); }, 'n'], ['決定済み', function (s) { return s.decided === undefined ? '' : f1(s.decided); }, 'n'], ['残り', function (s) { return s.remain === undefined ? '' : f1(s.remain); }, 'n'], ['募集開始日', function (s) { return fmtD(s.start); }], ['募集終了日', function (s) { return fmtD(s.end); }], ['担当者', function (s) { return s.owner; }]]);
   cols = cols.concat([['この月の枠料金', function (s) { return s.open ? '<span class="badge b-ok">対象</span>' : '<span class="badge b-sub">対象外</span>'; }, '', 1, function (s) { return s.open ? '対象' : '対象外'; }], ['対象外の理由', function (s) { return s.reason; }], ['枠料金（円）', function (s) { return s.fee ? yen(s.fee) : ''; }, 'n', 0, function (s) { return s.fee; }]]);
   var fi = cols.length - 1;
   table(el, cols, rows, { rowClass: function (s) { return s.open ? '' : 'dim'; },
@@ -622,10 +740,60 @@ VIEWS.trend = function () {
   $('tb').onchange = function () { S.trendBy = this.value; VIEWS.trend(); };
 };
 
+/* 残採用数（週次）：メンバー向け。施設×職種ごとに、週ごとの増減・決定・残 */
+VIEWS.weekly = function () {
+  var day = 864e5, md = function (d) { return (d.getMonth() + 1) + '/' + d.getDate(); };
+  var mon = function (d) { var x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
+  var addD = function (d, n) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); };
+  // 選べる週：新料金の開始日の週 〜 データの最新日の週（データが増えれば自動で延びる）
+  var first = mon(S.autoStart), last = mon(S.importedAt || new Date()), all = [];
+  for (var w = first; w <= last; w = addD(w, 7)) all.push(w);
+  if (!all.length) all.push(first);
+  if (S.wFrom === undefined || S.wFrom >= all.length) S.wFrom = Math.max(0, all.length - 12);
+  if (S.wTo === undefined || S.wTo >= all.length || S.wTo < S.wFrom) S.wTo = all.length - 1;
+  var ws = all.slice(S.wFrom, S.wTo + 1), p0 = ws[0], pEnd = addD(ws[ws.length - 1], 7);
+  var rows = S.slots.filter(function (s) { return s.billable && (!s.endDate || s.endDate >= p0) && (!s.startDate || s.startDate < pEnd); }).map(function (s) {
+    var from = slotFrom_(s), ps = decOf_(s).filter(function (p) { return eligible_(p, from); });
+    var act = function (d) { return ps.reduce(function (a, p) { return a + (p.t < d && (!p.end || p.end >= d) ? p.fte : 0); }, 0); };
+    var dec = ws.map(function (w) { var e = addD(w, 7); return round1_(ps.reduce(function (a, p) { return a + (p.t >= w && p.t < e ? p.fte : 0) - (p.end && p.end >= w && p.end < e ? p.fte : 0); }, 0)); });
+    var inc = ws.map(function (w) { return round1_(needF_(s, addD(w, 6)) - needF_(s, addD(w, -1))); });
+    var start = round1_(needF_(s, addD(p0, -1)) - act(p0)), rest = [], r = start;
+    ws.forEach(function (_, i) { r = round1_(r + inc[i] - dec[i]); rest.push(r); });
+    return { s: s, start: start, now: rest[rest.length - 1], inc: inc, dec: dec, rest: rest };
+  }).sort(function (a, b) { return (a.s.owner || '').localeCompare(b.s.owner || '', 'ja') || a.s.facility.localeCompare(b.s.facility, 'ja'); });
+  var opt = function (sel) { return all.map(function (w, i) { return '<option value="' + i + '"' + (i === sel ? ' selected' : '') + '>' + w.getFullYear() + '/' + md(w) + '週</option>'; }).join(''); };
+  var tools = '<label>期間 <select id="wf">' + opt(S.wFrom) + '</select></label><label>〜 <select id="wt">' + opt(S.wTo) + '</select></label>' +
+    '<button id="w4">直近4週</button><button id="w12">直近12週</button><button id="wall">全期間</button>';
+  var note = '施設×職種ごとに、週ごとの「増減」（法人のオーダーの追加・取消。kintoneの必要人数を書き換えた週）と「決定」（内定承諾・入職した週に＋、辞退した週に−。常勤換算）、「残」を出します。期間は、新料金の開始の週から、データの最新日の週まで選べます。「状態」は今の状態です。';
+  if (HIST.mode === 'nohist') note += '<br><b>決定者の履歴がまだないため、内定日の週で仮に数えています。</b>';
+  else if (HIST.firstDay) note += '<br>決定者の履歴は ' + fmtD(HIST.firstDay) + ' から。それより前に決まった人は、内定日の週で数えています。';
+  var el = shell(tools, note);
+  var cols = [['状態', function (r) { return r.s.endDate ? '<span class="badge b-sub">終了 ' + md(r.s.endDate) + '</span>' : (r.now <= 0 ? '<span class="badge b-ok">充足</span>' : '<span class="badge b-warn">募集中</span>'); }, '', 1, function (r) { return r.s.endDate ? '終了' : (r.now <= 0 ? '充足' : '募集中'); }],
+    ['担当', function (r) { return r.s.owner; }], ['施設', function (r) { return r.s.facility; }], ['資格グループ', function (r) { return r.s.group; }], ['役職', function (r) { return r.s.role; }], ['オーダー人数（常勤換算）<br><span class="meta">今</span>', function (r) { return f1(r.s.need); }, 'n'],
+    ['期首残<br><span class="meta">' + md(p0) + '</span>', function (r) { return f1(r.start); }, 'n'], ['期末残<br><span class="meta">' + md(addD(pEnd, -1)) + '</span>', function (r) { return '<b>' + f1(r.now) + '</b>'; }, 'n', 1, function (r) { return r.now; }]];
+  ws.forEach(function (w, i) {
+    cols.push([md(w) + '週<br><span class="meta">増減</span>', function (r) { return r.inc[i] ? (r.inc[i] > 0 ? '+' : '') + f1(r.inc[i]) : ''; }, 'n wk-a']);
+    cols.push([md(w) + '週<br><span class="meta">決定</span>', function (r) { return r.dec[i] ? f1(r.dec[i]) : ''; }, 'n wk-b']);
+  });
+  table(el, cols, rows, { total: function (v) {
+    var sum = function (f) { return round1_(v.reduce(function (a, r) { return a + f(r); }, 0)); };
+    var t = ['計', '', '', '', '', f1(sum(function (r) { return r.s.need; })), f1(sum(function (r) { return r.start; })), f1(sum(function (r) { return r.now; }))];
+    var t2 = ['週末時点の残（計）', '', '', '', '', '', '', ''];
+    ws.forEach(function (_, i) { t.push(f1(sum(function (r) { return r.inc[i]; }))); t.push(f1(sum(function (r) { return r.dec[i]; }))); t2.push(''); t2.push(f1(sum(function (r) { return r.rest[i]; }))); });
+    return [t, t2];
+  } });
+  var go = function (f, t) { S.wFrom = f; S.wTo = t; VIEWS.weekly(); };
+  $('wf').onchange = function () { var f = +this.value; go(f, Math.max(f, S.wTo)); };
+  $('wt').onchange = function () { var t = +this.value; go(Math.min(S.wFrom, t), t); };
+  $('w4').onclick = function () { go(Math.max(0, all.length - 4), all.length - 1); };
+  $('w12').onclick = function () { go(Math.max(0, all.length - 12), all.length - 1); };
+  $('wall').onclick = function () { go(0, all.length - 1); };
+};
+
 /* 入職一覧 */
 VIEWS.hires = function () {
   var R = S.R;
-  var el = shell('', ymLabel(R.month) + 'に入職した人（成功報酬の対象）です。直すときはkintoneで。' + (R.closed ? '締め済みの月なので、締めの記録から表示しています。' : ''));
+  var el = shell('', ymLabel(R.month) + 'に入職した人（成功報酬の対象）です。kintoneで「NSI未介入」にチェックした人は入りません（枠の残からは引きます）。直すときはkintoneで。' + (R.closed ? '締め済みの月なので、締めの記録から表示しています。' : ''));
   var cols = [['レコード番号', function (h) { return h.id; }], ['施設', function (h) { return h.facility; }], ['法人', function (h) { return h.corp; }], ['請求先', function (h) { return h.unit; }], ['職種', function (h) { return h.job; }], ['成功報酬の区分', function (h) { return h.cat; }]];
   if (!R.closed) cols = cols.concat([['入職日', function (h) { return fmtD(h.start); }], ['雇用形態', function (h) { return h.emp; }]]);
   cols = cols.concat([['常勤換算', function (h) { return h.fte === null ? '' : f1(h.fte); }, 'n']]);
@@ -691,14 +859,14 @@ VIEWS.help = function () {
     '<h3>このアプリの目的</h3><p>kintoneに入っている「募集枠」と「応募・入職」から、法人・請求先ごとの請求額（枠料金＋成功報酬）を自動で計算し、月ごとに確定（締め）して記録します。入力はすべてkintoneで行い、このアプリでは入力しません。</p>' +
     '<h3>データの流れ</h3><ol><li>メンバーがkintoneに入力する（募集枠アプリ／候補者アプリ）</li><li>小迫さんのGASが、必要な項目だけをSharePointの「データ」フォルダに置く（氏名・電話番号・メールは含めない）</li><li>毎朝7時に、小松さんのPCがデータを暗号化してGitHubに送る</li><li>このアプリがそのデータを読んで、請求額を計算する</li><li>小松さんが月初に内容を確認して「この月を締める」を押す → 締めの記録のCSVができるので、SharePointの「締めの記録」フォルダに保存する</li></ol>' +
     '<h3>だれが何をするか</h3><table><tr><th>だれ</th><th>いつ</th><th>やること</th></tr>' +
-    '<tr><td>メンバー</td><td>随時</td><td>募集枠アプリ：枠ができたら登録、充足・中止したら募集終了日を入れる<br>候補者アプリ：入職日、雇用形態、非常勤なら週の所定労働時間を入れる</td></tr>' +
+    '<tr><td>メンバー</td><td>随時</td><td>募集枠アプリ：枠ができたら登録、オーダーが変わったらkintoneの必要人数（＝オーダー人数）を書き換え、充足・中止したら募集終了日だけを入れる<br>候補者アプリ：内定承諾・辞退・入職はその日のうちにステータスを変える<br>候補者アプリ：入職日、雇用形態、非常勤なら週の所定労働時間を入れる</td></tr>' +
     '<tr><td>メンバー</td><td>月末〜月初</td><td>「要確認」タブで自分の分を見て、kintoneを直す</td></tr>' +
     '<tr><td>小松さん</td><td>月初（請求前）</td><td>①締める月を選ぶ ②要確認が0件か見る ③請求額を見て、気になる行はクリックして中身を確認 ④「この月を締める」 ⑤「請求額（請求先ごと）」をCSVで保存して、請求のとりまとめへ</td></tr></table>' +
     '<h3>絞り込み（フィルター）</h3><ul><li>どの表も、見出しの▼から値を選んで絞り込めます（Excelのフィルターと同じ）。複数の列を組み合わせられます</li><li>左上の「キーワードで絞り込み」は、すべての列から探します</li><li>合計の行は、表示中の行だけで計算し直します。CSVも表示中の行だけを保存します</li><li>絞り込みは、締める月を切り替えても残ります。「フィルターをすべて解除」で戻せます</li></ul>' +
     '<h3>計算のルール</h3><ul>' +
     '<li>1枠＝施設 × 資格グループ × 役職（常勤・非常勤は分けない）。特定施設（黒磯・荻窪・姉崎・ラゾス新潟東・リヤンドファミーユ藤枝・京都伏見）は、訪問看護師を別の枠（看護師（訪問））にする</li>' +
-    '<li>枠料金：月の途中で募集を始めた枠はその月から、月の途中で終了した枠はその月まで請求。その月の1日より前の入職（常勤換算）で必要人数に達したら、その月から対象外</li>' +
-    '<li>成功報酬：その月に入職した人。常勤＝1.0、非常勤＝週の所定労働時間÷40（小数第1位で四捨五入、上限1.0）。必要人数を超えた入職も対象</li>' +
+    '<li>枠料金：月の途中で募集を始めた枠はその月から、月の途中で終了した枠はその月まで請求。内定承諾（常勤換算）でオーダー人数に達したら、承諾した翌月から対象外。内定辞退があれば、辞退した月から対象に戻る。承諾した日・辞退した日は、毎日の決定者の名簿（候補者アプリで内定承諾済み・入職の人）に載った日・消えた日で判定する</li><li>オーダー人数（常勤換算）＝kintoneの必要人数＝法人のオーダー人数。決まった人数はアプリが自動で引く。再募集は、同じ行の募集終了日を消し、募集開始日を書き換える（開始日より前に決まった人は引かない）</li>' +
+    '<li>成功報酬：その月に入職した人（kintoneで「NSI未介入」にチェックした人を除く）。常勤＝1.0、非常勤＝週の所定労働時間÷40（小数第1位で四捨五入、上限1.0）。オーダー人数を超えた入職も対象</li>' +
     '<li>単価：枠料金 9万円／月、成功報酬 看護師系27万・セラピスト・医療専門職27万・介護系15万・間接9万（NS法人は3分の1）。医師・定額契約・対象外の施設は除く</li>' +
     '<li>締めた月は、締めの記録から表示します。あとでkintoneを直しても、請求済みの額は変わりません</li></ul>' +
     '<h3>マスタを変えるとき</h3><p>施設の追加、法人・請求先の変更、単価の変更は、SharePointの「マスタ」フォルダのCSV（マスタ_施設・マスタ_職種・マスタ_資格グループ・マスタ_単価・設定）をExcelで直し、「CSV UTF-8」で保存します。翌朝の更新から反映されます。</p>' +
@@ -725,7 +893,7 @@ $('closeBtn').onclick = function () {
 
 /* ---------- データの読み込み（GitHubに置いた暗号化データ） ---------- */
 var CLOSED_HEADER = ['対象月', '種類', 'レコード番号', '施設', '法人', '請求先', '区分', '資格グループ／成功報酬の区分', '役職／職種', '枠数／常勤換算', '金額（円）', '締めた日時'];
-var ALIAS = { '必要人数（常勤換算）': '必要人数', '募集終了日（充足・中止）': '募集終了日', '$id': 'レコード番号', 'レコード番号（自動）': 'レコード番号' };
+var ALIAS = { '必要人数（常勤換算）': '必要人数', 'オーダー人数（常勤換算）': '必要人数', 'オーダー人数': '必要人数', '募集終了日（充足・中止）': '募集終了日', '$id': 'レコード番号', 'レコード番号（自動）': 'レコード番号' };
 function parseCSV(text) {
   text = text.replace(/^﻿/, '');
   var rows = [], row = [], f = '', q = false;
@@ -763,14 +931,17 @@ function rawFromBundle(B) {
   if (F['マスタ/設定.csv']) parseCSV(F['マスタ/設定.csv'].text).forEach(function (r) { if (r[0]) settings[r[0].trim()] = (r[1] || '').trim(); });
   var mt = [F['データ/募集枠.csv'].mtime, F['データ/応募入職.csv'].mtime].sort()[0];
   settings['取込日時'] = mt;
-  var closed = { h: CLOSED_HEADER, r: [] }, hist = {};
+  var closed = { h: CLOSED_HEADER, r: [] }, hist = {}, histN = {}, dec = {}, decN = {};
   B.files.forEach(function (f) {
     if (f.path.indexOf('締めの記録/') === 0 && /\.csv$/i.test(f.path)) closed.r = closed.r.concat(parseCSV(f.text).slice(1));
-    var m = f.path.match(/^データ\/履歴\/募集枠_(\d{4})(\d{2})(\d{2})\.csv$/);
-    if (m) hist[m[1] + '-' + m[2] + '-' + m[3]] = f.path;
+    var m = f.path.match(/^データ\/履歴\/(募集枠|決定者)_(\d{4})(\d{2})(\d{2})(?:_(\d+))?\.csv$/i);
+    if (m) {
+      var d = m[2] + '-' + m[3] + '-' + m[4], n = Number(m[5] || 1), H = m[1] === '募集枠' ? hist : dec, N = m[1] === '募集枠' ? histN : decN;
+      if (!(d in N) || n > N[d]) { N[d] = n; H[d] = f.path; }
+    }
   });
   return { fac: parseCSV(F['マスタ/マスタ_施設.csv'].text), job: parseCSV(F['マスタ/マスタ_職種.csv'].text), grp: parseCSV(F['マスタ/マスタ_資格グループ.csv'].text), price: parseCSV(F['マスタ/マスタ_単価.csv'].text),
-    cand: table_(F['データ/応募入職.csv'].text), slot: table_(F['データ/募集枠.csv'].text), settings: settings, closed: closed, files: F, hist: hist, generatedAt: B.generatedAt };
+    cand: table_(F['データ/応募入職.csv'].text), slot: table_(F['データ/募集枠.csv'].text), settings: settings, closed: closed, files: F, hist: hist, dec: dec, generatedAt: B.generatedAt };
 }
 async function openWith(enc, password, keep) {
   var B = await decryptBundle(enc, password);
