@@ -1,0 +1,956 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>マーケティングDiv. 売上統合</title>
+<style>
+:root{
+  --bg:#070b16;--bg2:#0c1324;--panel:rgba(20,30,54,.72);--panel2:#111a30;--line:rgba(148,170,214,.14);--line2:rgba(148,170,214,.26);
+  --text:#e7edf8;--sub:#8d9bb8;--dim:#5d6b88;
+  --saiyo:#38bdf8;--koho:#a78bfa;--kosu:#fbbf24;--teigaku:#34d399;
+  --ok:#34d399;--warn:#fbbf24;--bad:#fb7185;--acc1:#38bdf8;--acc2:#a78bfa
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;min-height:100%}
+body{background:radial-gradient(1200px 600px at 10% -10%,rgba(56,189,248,.13),transparent 60%),radial-gradient(1000px 600px at 100% 0%,rgba(167,139,250,.12),transparent 55%),var(--bg);
+  color:var(--text);font-family:"Meiryo UI",Meiryo,"Hiragino Sans",system-ui,sans-serif;font-size:13px;line-height:1.55;-webkit-font-smoothing:antialiased}
+.num{font-variant-numeric:tabular-nums;letter-spacing:.01em}
+button,select,input{font:inherit;color:inherit}
+/* header */
+header{position:sticky;top:0;z-index:20;backdrop-filter:blur(14px);background:rgba(7,11,22,.78);border-bottom:1px solid var(--line)}
+.hwrap{max-width:1440px;margin:0 auto;padding:12px 24px;display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;margin-right:6px}
+.logo{width:30px;height:30px;border-radius:9px;background:conic-gradient(from 210deg,var(--saiyo),var(--koho),var(--kosu),var(--teigaku),var(--saiyo));box-shadow:0 0 18px rgba(56,189,248,.35);position:relative}
+.logo:after{content:"";position:absolute;inset:7px;border-radius:5px;background:var(--bg)}
+.brand b{font-size:15px;letter-spacing:.04em}.brand small{display:block;color:var(--sub);font-size:10.5px;letter-spacing:.18em;text-transform:uppercase}
+.grow{flex:1}
+.seg{display:inline-flex;background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:10px;padding:3px}
+.seg button{border:0;background:none;padding:5px 12px;border-radius:7px;color:var(--sub);cursor:pointer;white-space:nowrap}
+.seg button.on{background:linear-gradient(135deg,rgba(56,189,248,.22),rgba(167,139,250,.22));color:var(--text);box-shadow:inset 0 0 0 1px var(--line2)}
+select{background:var(--panel2);border:1px solid var(--line2);border-radius:9px;padding:6px 30px 6px 12px;appearance:none;cursor:pointer;
+  background-image:linear-gradient(45deg,transparent 50%,var(--sub) 50%),linear-gradient(135deg,var(--sub) 50%,transparent 50%);background-position:calc(100% - 15px) 52%,calc(100% - 10px) 52%;background-size:5px 5px;background-repeat:no-repeat}
+.tog{display:inline-flex;align-items:center;gap:8px;cursor:pointer;color:var(--sub);user-select:none}
+.tog i{width:34px;height:20px;border-radius:20px;background:rgba(255,255,255,.08);border:1px solid var(--line2);position:relative;transition:.2s}
+.tog i:after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--sub);transition:.2s}
+.tog.on{color:var(--text)}.tog.on i{background:linear-gradient(135deg,var(--acc1),var(--acc2));border-color:transparent}.tog.on i:after{left:16px;background:#fff}
+main{max-width:1440px;margin:0 auto;padding:22px 24px 60px}
+/* hero */
+.hero{display:grid;grid-template-columns:1.25fr 2fr;gap:16px;margin-bottom:16px}
+@media(max-width:1000px){.hero{grid-template-columns:1fr}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px 20px;box-shadow:0 10px 40px rgba(0,0,0,.25)}
+.total{position:relative;overflow:hidden}
+.total:before{content:"";position:absolute;inset:-1px;border-radius:16px;padding:1px;background:linear-gradient(135deg,rgba(56,189,248,.55),rgba(167,139,250,.35),transparent 70%);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
+.eyebrow{color:var(--sub);font-size:11px;letter-spacing:.16em;text-transform:uppercase}
+.big{font-size:44px;font-weight:700;line-height:1.1;margin:8px 0 2px;background:linear-gradient(135deg,#fff,#b9d7ff 60%,#d7c8ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.big small{font-size:18px;margin-left:4px;color:var(--sub);-webkit-text-fill-color:var(--sub)}
+.sub{color:var(--sub);font-size:12px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:rgba(255,255,255,.05);border:1px solid var(--line);font-size:11.5px;color:var(--sub)}
+.chip.warn{color:var(--warn);border-color:rgba(251,191,36,.35);background:rgba(251,191,36,.08)}
+.chip.ok{color:var(--ok);border-color:rgba(52,211,153,.3);background:rgba(52,211,153,.07)}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none}
+.stackbar{display:flex;height:10px;border-radius:6px;overflow:hidden;margin:14px 0 4px;background:rgba(255,255,255,.05)}
+.stackbar span{height:100%}
+.teams{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+@media(max-width:700px){.teams{grid-template-columns:repeat(2,1fr)}}
+.team{background:rgba(255,255,255,.025);border:1px solid var(--line);border-radius:14px;padding:14px;cursor:pointer;transition:.15s;position:relative;overflow:hidden}
+.team:hover{border-color:var(--line2);transform:translateY(-1px)}
+.team .bar{position:absolute;left:0;top:0;bottom:0;width:3px}
+.team .n{font-size:12px;color:var(--sub);display:flex;align-items:center;gap:6px}
+.team .v{font-size:24px;font-weight:700;margin-top:4px}
+.team .v small{font-size:12px;color:var(--sub);font-weight:400;margin-left:2px}
+.team .m{font-size:11.5px;color:var(--dim);margin-top:2px;min-height:18px}
+.team .pct{position:absolute;right:12px;top:12px;font-size:11px;color:var(--sub)}
+.team .flag{display:inline-block;margin-top:6px;font-size:11px;padding:1px 8px;border-radius:999px;background:rgba(251,191,36,.1);color:var(--warn);border:1px solid rgba(251,191,36,.3)}
+/* tabs */
+nav.tabs{display:flex;gap:4px;margin:6px 0 14px;border-bottom:1px solid var(--line);overflow-x:auto}
+nav.tabs button{background:none;border:0;padding:10px 16px;color:var(--sub);cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap}
+nav.tabs button.on{color:var(--text);border-image:linear-gradient(90deg,var(--acc1),var(--acc2)) 1;border-bottom:2px solid}
+nav.tabs .cnt{display:inline-block;min-width:18px;padding:0 6px;margin-left:6px;border-radius:999px;background:rgba(251,113,133,.16);color:var(--bad);font-size:11px}
+nav.tabs .cnt.zero{background:rgba(52,211,153,.14);color:var(--ok)}
+/* corp bars */
+.cbars{display:grid;gap:7px}
+.crow{display:grid;grid-template-columns:200px 1fr 120px;align-items:center;gap:12px;cursor:pointer;padding:3px 6px;border-radius:8px}
+.crow:hover{background:rgba(255,255,255,.035)}
+.crow .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.crow .nm em{font-style:normal;font-size:10.5px;color:var(--dim);margin-left:6px}
+.crow .track{height:14px;display:flex;border-radius:5px;overflow:hidden;background:rgba(255,255,255,.03)}
+.crow .track span{height:100%}
+.crow .amt{text-align:right}
+.legend{display:flex;gap:14px;flex-wrap:wrap;color:var(--sub);font-size:12px;margin-bottom:12px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+/* tables */
+.tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.btn{background:rgba(255,255,255,.05);border:1px solid var(--line2);border-radius:9px;padding:6px 12px;cursor:pointer;color:var(--text)}
+.btn:hover{background:rgba(255,255,255,.09)}
+.search{background:var(--panel2);border:1px solid var(--line2);border-radius:9px;padding:6px 12px;min-width:220px}
+.twrap{overflow:auto;border:1px solid var(--line);border-radius:12px;max-height:70vh}
+table{border-collapse:separate;border-spacing:0;width:100%;font-size:12.5px}
+th,td{padding:8px 12px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{position:sticky;top:0;background:#0f1729;color:var(--sub);font-weight:600;font-size:11.5px;letter-spacing:.04em;z-index:1;cursor:pointer}
+td.n,th.n{text-align:right}
+tbody tr:hover td{background:rgba(255,255,255,.03)}
+tfoot td{position:sticky;bottom:0;background:#0f1729;font-weight:700;border-top:1px solid var(--line2)}
+td.wrap{white-space:normal;min-width:260px}
+.tag{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;border:1px solid var(--line)}
+.muted{color:var(--dim)}
+/* checks */
+.ckgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px}
+@media(max-width:900px){.ckgrid{grid-template-columns:repeat(2,1fr)}}
+.ck{border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:rgba(255,255,255,.025);cursor:pointer}
+.ck.on{border-color:var(--line2);background:rgba(255,255,255,.05)}
+.ck .n{display:flex;align-items:center;gap:6px;color:var(--sub);font-size:12px}
+.ck .v{font-size:26px;font-weight:700;margin-top:2px}
+.ck .v.zero{color:var(--ok)}.ck .v.some{color:var(--warn)}
+.ck .d{font-size:11.5px;color:var(--dim)}
+.group{margin-bottom:16px}
+.group h4{margin:0 0 8px;font-size:13px;display:flex;align-items:center;gap:8px}
+.group h4 .c{color:var(--warn);font-weight:400}
+.hint{color:var(--dim);font-size:11.5px;margin:-2px 0 8px}
+/* sources */
+.srcs{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+@media(max-width:900px){.srcs{grid-template-columns:1fr 1fr}}
+.src .t{display:flex;align-items:center;gap:8px;font-weight:600}
+.src dl{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:10px 0 0;font-size:12px}
+.src dt{color:var(--dim)}.src dd{margin:0}
+/* login */
+.login{min-height:100vh;display:grid;place-items:center;padding:20px}
+.lcard{width:min(380px,100%);text-align:center}
+.lcard .logo{width:44px;height:44px;border-radius:13px;margin:0 auto 14px}
+.lcard .logo:after{inset:10px;border-radius:7px}
+.lcard input[type=password]{width:100%;background:var(--panel2);border:1px solid var(--line2);border-radius:10px;padding:10px 12px;margin:16px 0 10px}
+.lcard .go{width:100%;padding:10px;border:0;border-radius:10px;background:linear-gradient(135deg,var(--acc1),var(--acc2));color:#071021;font-weight:700;cursor:pointer}
+.err{color:var(--bad);min-height:18px;font-size:12px;margin-top:8px}
+.loading{min-height:60vh;display:grid;place-items:center;color:var(--sub)}
+.foot{color:var(--dim);font-size:11px;margin-top:24px;text-align:center}
+.note{color:var(--sub);font-size:12px;margin:0 0 12px}
+.empty{padding:30px;text-align:center;color:var(--dim)}
+</style>
+</head>
+<body>
+<div id="login" class="login" hidden>
+  <div class="panel lcard">
+    <div class="logo"></div>
+    <div class="eyebrow">Marketing Division</div>
+    <div style="font-size:18px;font-weight:700;margin-top:4px">売上統合</div>
+    <input id="pw" type="password" placeholder="パスワード" autocomplete="current-password">
+    <label class="sub" style="display:flex;gap:6px;align-items:center;justify-content:center"><input id="keep" type="checkbox"> このPCのこのブラウザに記憶する</label>
+    <button class="go" id="pwBtn" style="margin-top:12px">開く</button>
+    <div class="err" id="pwErr"></div>
+  </div>
+</div>
+<div id="loading" class="loading">データを読み込んでいます…</div>
+<div id="app" hidden>
+<header><div class="hwrap">
+  <div class="brand"><div class="logo"></div><div><b>売上統合</b><small>Marketing Div. Revenue</small></div></div>
+  <select id="month"></select>
+  <div class="seg" id="basis"><button data-v="kanri" class="on">管理会計</button><button data-v="zaimu">財務会計</button></div>
+  <span class="tog" id="x3"><i></i>リヤンド3倍で見る</span>
+  <div class="grow"></div>
+  <span class="sub" id="gen"></span>
+</div></header>
+<main>
+  <section class="hero">
+    <div class="panel total">
+      <div class="eyebrow" id="totLabel">Total</div>
+      <div class="big num" id="tot"></div>
+      <div class="sub" id="totSub"></div>
+      <div class="stackbar" id="totBar"></div>
+      <div class="chips" id="totChips"></div>
+    </div>
+    <div class="teams" id="teams"></div>
+  </section>
+  <nav class="tabs" id="tabs"></nav>
+  <section id="view"></section>
+  <div class="foot">金額はすべて税抜。採用Tは請求管理アプリと同じ計算（締めた月は締めの記録）。広報Tは見積管理表の「請求予定月＝この月・納品状況〇」の行。工数は工数見込みのExcel。定額は定額契約の一覧。</div>
+</main>
+</div>
+<script>
+/* ===== 採用T 請求管理アプリから取り込んだ計算（ビルド時に自動で入る。直接直さない） ===== */
+/* ===== 計算ロジック（calc.gs と同じもの。ビルド時に差し込み） ===== */
+/**
+ * calc.gs — 請求の計算（スプレッドシートに依存しない純粋な関数だけ）
+ * Excel版（採用T_枠・入職・請求管理_v8）と同じルールで計算する。
+ */
+
+var CATS = ['看護師系', 'セラピスト・医療専門職', '介護系', '間接'];
+var VISIT_JOBS = ['訪問看護師', '訪問看護管理者'];
+var VISIT_GROUP = '看護師（訪問）';
+
+/** 'YYYY-MM-DD' / Date / '' → Date（月日のみ。無効ならnull） */
+function toDate_(v) {
+  if (v === null || v === undefined || v === '') return null;
+  if (Object.prototype.toString.call(v) === '[object Date]') return isNaN(v) ? null : new Date(v.getFullYear(), v.getMonth(), v.getDate());
+  var s = String(v).replace(/\//g, '-').slice(0, 10);
+  var m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (!m) return null;
+  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+}
+function monthStart_(d) { return new Date(d.getFullYear(), d.getMonth(), 1); }
+function monthEnd_(d) { return new Date(d.getFullYear(), d.getMonth() + 1, 0); }
+function addMonths_(d, n) { return new Date(d.getFullYear(), d.getMonth() + n, 1); }
+function ymKey_(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2); }
+function round1_(x) { return Math.round(x * 10 + 1e-9) / 10; }
+
+/**
+ * マスタを読み込む。
+ * fac: [[施設, 法人, 区分, 会計, 備考, 請求先, 特定施設], ...]（1行目は見出し）
+ * job: [[kintoneの職種, 資格グループ, 役職, 成功報酬の区分], ...]
+ * grp: [[資格グループ, 成功報酬の区分], ...]
+ * price: マスタ_単価（行2〜6：枠料金・成功報酬4区分、9行目：常勤の週所定時間）
+ */
+function buildMasters(fac, job, grp, price) {
+  var M = { fac: {}, job: {}, grp: {}, price: {}, fullTime: 40 };
+  fac.slice(1).forEach(function (r) {
+    if (!r[0]) return;
+    M.fac[r[0]] = { corp: r[1] || '', kubun: r[2] || '', kaikei: r[3] || '', unit: r[5] || '', tokutei: r[6] === '○' };
+  });
+  job.slice(1).forEach(function (r) {
+    if (!r[0]) return;
+    M.job[r[0]] = { group: r[1] || '', role: r[2] || '', cat: r[3] || '' };
+  });
+  grp.slice(1).forEach(function (r) { if (r[0]) M.grp[r[0]] = r[1] || ''; });
+  var labels = { '枠料金（月・1枠）': 'slot', '成功報酬：看護師系': '看護師系', '成功報酬：セラピスト・医療専門職': 'セラピスト・医療専門職', '成功報酬：介護系': '介護系', '成功報酬：間接': '間接' };
+  price.forEach(function (r) {
+    if (labels[r[0]]) M.price[labels[r[0]]] = { med: Number(r[1]), ns: Number(r[2]) };
+    if (r[0] && String(r[0]).indexOf('常勤の週所定時間') === 0) M.fullTime = Number(r[1]) || 40;
+  });
+  return M;
+}
+
+/** 単価（区分がNS法人ならNS法人の単価） */
+function unitPrice_(M, key, kubun) {
+  var p = M.price[key];
+  if (!p) return 0;
+  return kubun === 'NS法人' ? p.ns : p.med;
+}
+
+/**
+ * 応募・入職のレコードを整える。
+ * cand: [{拠点, 現在のステータス, 最終結果, 応募日, 内定日, 入職日, 応募経路カテゴリ, 職種, 雇用形態, 週の所定労働時間, 作成者, レコード番号}]
+ */
+function prepareCandidates(cand, M) {
+  return cand.map(function (c) {
+    var f = M.fac[c['拠点']] || null;
+    var j = M.job[c['職種']] || null;
+    var group = j ? j.group : '';
+    if (f && f.tokutei && VISIT_JOBS.indexOf(c['職種']) >= 0) group = VISIT_GROUP;
+    var emp = String(c['雇用形態'] || '');
+    var hours = Number(c['週の所定労働時間']);
+    var fte = null;
+    if (emp.indexOf('常勤') >= 0) fte = 1;
+    else if (hours > 0) fte = Math.min(1, round1_(hours / M.fullTime));
+    var isHireStatus = c['現在のステータス'] === '内定承諾済み' || c['最終結果'] === '入職';
+    var start = toDate_(c['入職日']);
+    var valid = isHireStatus && !!start && f && f.kubun && f.kubun !== '対象外' && j && j.cat && j.cat !== '対象外';
+    return {
+      id: c['レコード番号'], facility: c['拠点'], job: c['職種'], corp: f ? f.corp : '', kubun: f ? f.kubun : '',
+      unit: f ? f.unit : '', group: group, role: j ? j.role : '', cat: j ? j.cat : '', emp: emp, fte: fte,
+      status: c['現在のステータス'], result: c['最終結果'], applied: toDate_(c['応募日']), offered: toDate_(c['内定日']),
+      start: start, route: c['応募経路カテゴリ'], owner: c['作成者'], isHireStatus: isHireStatus, valid: !!valid,
+      noNsi: /\S/.test(String(c['NSI未介入'] || '')) && !/^(false|0|いいえ)$/i.test(String(c['NSI未介入']).trim())
+    };
+  });
+}
+
+/**
+ * 枠（募集枠アプリ）のレコードを整える。
+ * slots: [{レコード番号, 施設, 資格グループ, 役職, 雇用形態, 必要人数, 募集開始日, 募集終了日, 担当者, 備考}]
+ */
+function prepareSlots(slots, M) {
+  return slots.map(function (s) {
+    var f = M.fac[s['施設']] || null;
+    var cat = M.grp[s['資格グループ']] || '';
+    return {
+      id: s['レコード番号'], facility: s['施設'], group: s['資格グループ'], role: s['役職'] || '一般', emp: s['雇用形態'],
+      need: Number(s['必要人数']) || 0, startDate: toDate_(s['募集開始日']), endDate: toDate_(s['募集終了日']),
+      owner: s['担当者'], note: s['備考'], corp: f ? f.corp : '', kubun: f ? f.kubun : '', unit: f ? f.unit : '', cat: cat,
+      known: !!f, billable: !!f && f.kubun && f.kubun !== '対象外' && cat && cat !== '対象外'
+    };
+  });
+}
+
+/** 入職を「施設|資格グループ|役職」ごとにまとめる（計算を速くするため） */
+function indexHires_(hires) {
+  var idx = {};
+  hires.forEach(function (h) {
+    if (!h.valid || h.fte === null) return;
+    var k = h.facility + '|' + h.group + '|' + h.role;
+    (idx[k] = idx[k] || []).push(h);
+  });
+  return idx;
+}
+
+/**
+ * 枠1つが、月mに枠料金の対象かどうか（理由つき）。
+ * 内定承諾（決定者の名簿に載った日）で必要人数に達したら、承諾の翌月から対象外。
+ * 辞退（名簿から消えた日）があれば、辞退した月から対象に戻る。
+ * 残りの引数は互換のため（使わない）。履歴は buildHistory_ で S に用意する。
+ */
+function slotOpenInMonth(slot, m) {
+  if (!slot.billable) return { open: false, reason: slot.known ? '対象外' : '施設がマスタにない' };
+  var ms = monthStart_(m), me = monthEnd_(m);
+  if (slot.startDate && slot.startDate > me) return { open: false, reason: '募集開始前' };
+  if (slot.endDate && slot.endDate < ms) return { open: false, reason: '募集終了' };
+  var from = slotFrom_(slot), need = needForMonth_(slot, ms, me), decided = 0;
+  decOf_(slot).forEach(function (p) {
+    if (!eligible_(p, from)) return;
+    if (p.t < ms && (!p.end || p.end > me)) decided += p.fte;
+  });
+  decided = round1_(decided);
+  var remain = round1_(need - decided);
+  if (remain <= 0) return { open: false, reason: '充足（前月までの内定承諾でオーダー人数に到達）', decided: decided, remain: remain, need: need };
+  return { open: true, reason: '', decided: decided, remain: remain, need: need };
+}
+
+/* ---------- 履歴（毎日の名簿）から、内定承諾した日・辞退した日を割り出す ---------- */
+var HIST = { dec: {}, snaps: [], mode: '' };
+function slotKey_(o) { return o.facility + '|' + o.group + '|' + o.role; }
+function slotFrom_(slot) { return slot.startDate && slot.startDate > S.autoStart ? slot.startDate : S.autoStart; }
+function decOf_(slot) { return HIST.dec[slotKey_(slot)] || []; }
+/* この枠の「決定」に数える人か：新料金の開始（再募集なら募集開始日）以降に内定承諾した人だけ。
+   新料金の開始より前に承諾した人は引かない（移行時の必要人数は、その時点の残として入っているため） */
+function eligible_(p, from) { return !!p.t && p.t >= from; }
+/* 募集枠の履歴：日付dの時点の必要人数（その日までで最新の履歴。なければ null） */
+function needAt_(id, d) {
+  var v = null;
+  for (var i = 0; i < HIST.snaps.length && HIST.snaps[i].d <= d; i++) { var x = HIST.snaps[i].by[id]; if (x) v = x.need; }
+  return v;
+}
+function needFirst_(id) { for (var i = 0; i < HIST.snaps.length; i++) { var x = HIST.snaps[i].by[id]; if (x) return x.need; } return null; }
+function needF_(slot, d) { var v = needAt_(String(slot.id), d); if (v === null) v = needFirst_(String(slot.id)); return v === null ? slot.need : v; }
+/* 月の必要人数：月初の時点と、月中に書き換えた値のうち大きいほう（月の途中でオーダーが増えた・減った月も請求） */
+function needForMonth_(slot, ms, me) {
+  if (!slot._cur) return slot.need;
+  var id = String(slot.id), v = [needAt_(id, ms)];
+  HIST.snaps.forEach(function (sn) { if (sn.d > ms && sn.d <= me && sn.by[id]) v.push(sn.by[id].need); });
+  v = v.filter(function (x) { return x !== null; });
+  if (!v.length) { var f = needFirst_(id); v = [f === null ? slot.need : f]; }
+  return Math.max.apply(null, v);
+}
+function buildHistory_(raw) {
+  var M = S.M, byId = {};
+  S.hires.forEach(function (h) { byId[String(h.id)] = h; });
+  var imp = toDate_(S.importedAt || new Date());
+  // 決定者の名簿（日付ごと）
+  var snaps = Object.keys(raw.dec || {}).sort().map(function (d) {
+    var t = table_(raw.files[raw.dec[d]].text), i = t.h.indexOf('レコード番号'), set = {};
+    t.r.forEach(function (r) { var id = String(r[i] || '').trim(); if (id) set[id] = true; });
+    return { d: toDate_(d), set: set };
+  });
+  var iv = {}, firstDay = snaps.length ? snaps[0].d : null;
+  if (!snaps.length) {
+    // 履歴がまだない：今のステータスだけで判定（承諾した日の代わりに内定日、なければ入職日）
+    HIST.mode = 'nohist';
+    S.hires.forEach(function (h) { if (h.isHireStatus && (h.offered || h.start)) iv[h.id] = [{ t: h.offered || h.start, end: null }]; });
+  } else {
+    HIST.mode = 'hist';
+    // 名簿より新しい応募入職.csvがあれば、それも1日分の名簿として足す
+    if (imp > snaps[snaps.length - 1].d) { var set = {}; S.hires.forEach(function (h) { if (h.isHireStatus) set[String(h.id)] = true; }); snaps.push({ d: imp, set: set }); }
+    var open = {};
+    snaps.forEach(function (sn, k) {
+      Object.keys(sn.set).forEach(function (id) {
+        if (open[id]) return;
+        var t = sn.d;
+        if (k === 0) { var h = byId[id]; t = (h && (h.offered || h.start)) || sn.d; if (t > sn.d) t = sn.d; }  // 履歴を始めた日にすでにいた人
+        open[id] = { t: t, end: null }; (iv[id] = iv[id] || []).push(open[id]);
+      });
+      Object.keys(open).forEach(function (id) { if (!sn.set[id]) { open[id].end = sn.d; delete open[id]; } });
+    });
+  }
+  HIST.firstDay = firstDay;
+  HIST.dec = {};
+  Object.keys(iv).forEach(function (id) {
+    var h = byId[id]; if (!h) return;
+    var f = M.fac[h.facility];
+    if (!f || !f.kubun || f.kubun === '対象外' || !h.cat || h.cat === '対象外') return;
+    iv[id].forEach(function (x) {
+      (HIST.dec[slotKey_(h)] = HIST.dec[slotKey_(h)] || []).push({ id: id, fte: h.fte === null ? 0 : h.fte, t: x.t, end: x.end, start: h.start, owner: h.owner });
+    });
+  });
+  // 募集枠の履歴（日付ごとの必要人数・開始日・終了日）。今の募集枠.csvを最新の時点として足す
+  var one = function (r) { return { need: Number(r['必要人数']) || 0, start: toDate_(r['募集開始日']), end: toDate_(r['募集終了日']) }; };
+  HIST.snaps = Object.keys(raw.hist || {}).sort().map(function (d) {
+    var by = {}; rowsToObjects(table_(raw.files[raw.hist[d]].text)).forEach(function (r) { by[String(r['レコード番号'])] = one(r); });
+    return { d: toDate_(d), by: by };
+  });
+  var cur = {}; S.slots.forEach(function (s) { s._cur = true; cur[String(s.id)] = { need: s.need, start: s.startDate, end: s.endDate }; });
+  var L = HIST.snaps[HIST.snaps.length - 1];
+  if (L && L.d >= imp) L.by = cur; else HIST.snaps.push({ d: imp, by: cur });
+}
+/* 今の残（オーダー − 辞退していない決定） */
+function remainNow_(s) {
+  var from = slotFrom_(s);
+  return round1_(s.need - decOf_(s).reduce(function (a, p) { return a + (eligible_(p, from) && !p.end ? p.fte : 0); }, 0));
+}
+/* 募集枠の状態の要確認（月mの分） */
+function slotStateChecks_(m) {
+  var out = [], ms = monthStart_(m);
+  var push = function (s, reason) { out.push({ id: '枠' + s.id, facility: s.facility, job: s.group + '／' + s.role, start: null, status: '', result: '', owner: s.owner, reason: reason }); };
+  // 内定承諾済みの非常勤で週の所定労働時間が空欄：常勤換算0として数えるので、残と枠料金がずれる（入職月の分は上の判定で出る）
+  S.hires.forEach(function (h) {
+    if (h.status !== '内定承諾済み' || h.fte !== null || !h.cat || h.cat === '対象外' || !S.M.fac[h.facility]) return;
+    if (h.start && h.start.getFullYear() === m.getFullYear() && h.start.getMonth() === m.getMonth()) return;
+    if (!((h.offered && h.offered >= S.blankCheckFrom) || (h.applied && h.applied >= S.blankCheckFrom))) return;
+    out.push({ id: h.id, facility: h.facility, job: h.job, start: h.start, status: h.status, result: h.result, owner: h.owner, reason: '非常勤なのに週の所定労働時間が空欄' });
+  });
+  S.slots.forEach(function (s) {
+    if (!s.billable) return;
+    var from = slotFrom_(s), r = remainNow_(s);
+    if (s.endDate) {
+      if (s.endDate < ms) return;  // 前の月までに終わった募集は出さない
+      var wd = decOf_(s).some(function (p) { return eligible_(p, from) && p.end && p.end >= s.endDate; });
+      if (wd) push(s, '募集枠：終了した募集で辞退が出た（法人に補充するかを確認）');
+      else if (r > 0) push(s, '募集枠：残があるのに募集終了日が入っている（中止なら問題なし）');
+    } else {
+      if (s.need > 0 && r <= 0) push(s, '募集枠：残が0なのに募集終了日が空欄');
+      var prevEnd = null;
+      HIST.snaps.forEach(function (sn) { var x = sn.by[String(s.id)]; if (x && x.end) prevEnd = x.end; });
+      if (prevEnd && (!s.startDate || s.startDate <= prevEnd)) push(s, '募集枠：再募集したのに募集開始日が前のまま');
+    }
+  });
+  return out;
+}
+
+/**
+ * 締める月の請求を計算する。
+ * opts: { month: Date, autoStart: Date, importedAt: Date, blankCheckFrom: Date, closed: {ym: {slotIds:[], hireIds:[]}} }
+ * 締めの記録（closed）にその月があれば、枠・入職はその記録を使う。
+ */
+function computeMonth(M, hires, slots, opts) {
+  var m = monthStart_(opts.month);
+  var ym = ymKey_(m);
+  var closed = opts.closed && opts.closed[ym];
+  var openSlots = [];
+  var slotSeen = {};
+  var dupKeys = {};
+  slots.forEach(function (s) {
+    var key = s.facility + '|' + s.group + '|' + s.role;
+    if (slotSeen[key]) dupKeys[key] = true;
+    slotSeen[key] = true;
+  });
+  var idx = indexHires_(hires);
+  slots.forEach(function (s) {
+    var isOpen;
+    if (closed) isOpen = closed.slotIds.indexOf(String(s.id)) >= 0;
+    else isOpen = slotOpenInMonth(s, m, idx[s.facility + '|' + s.group + '|' + s.role] || [], opts.autoStart).open;
+    if (isOpen) openSlots.push(s);
+  });
+  var monthHires = hires.filter(function (h) {
+    if (closed) return closed.hireIds.indexOf(String(h.id)) >= 0;
+    return h.valid && !h.noNsi && h.start && h.start.getFullYear() === m.getFullYear() && h.start.getMonth() === m.getMonth();  // NSI未介入は成功報酬なし（枠の残からは引く）
+  });
+  var byCorp = {}, byUnit = {};
+  function bucket(map, key, kubun, kaikei) {
+    if (!map[key]) { map[key] = { key: key, kubun: kubun, kaikei: kaikei || '', slots: 0, fte: {}, heads: 0, nonAgency: 0, slotFee: 0, successFee: 0 }; CATS.forEach(function (c) { map[key].fte[c] = 0; }); }
+    return map[key];
+  }
+  function kaikeiOf(corp) { for (var k in M.fac) if (M.fac[k].corp === corp) return M.fac[k].kaikei; return ''; }
+  openSlots.forEach(function (s) {
+    var p = unitPrice_(M, 'slot', s.kubun);
+    [[byCorp, s.corp], [byUnit, s.unit]].forEach(function (t) {
+      var b = bucket(t[0], t[1], s.kubun, kaikeiOf(s.corp)); b.slots += 1; b.slotFee += p;
+    });
+  });
+  monthHires.forEach(function (h) {
+    var fte = h.fte === null ? 0 : h.fte;
+    var p = unitPrice_(M, h.cat, h.kubun) * fte;
+    [[byCorp, h.corp], [byUnit, h.unit]].forEach(function (t) {
+      var b = bucket(t[0], t[1], h.kubun, kaikeiOf(h.corp));
+      b.fte[h.cat] = round1_(b.fte[h.cat] + fte); b.heads += 1; b.successFee += p;
+      if (h.route !== '人材紹介') b.nonAgency += 1;
+    });
+  });
+  // 要確認（締める月の分と、最近の応募・内定で入職日が空欄のもの）
+  var checks = [];
+  hires.forEach(function (h) {
+    if (!h.isHireStatus) return;
+    var reason = '';
+    if (!h.start) {
+      var recent = (h.offered && h.offered >= opts.blankCheckFrom) || (h.applied && h.applied >= opts.blankCheckFrom);
+      if (recent) reason = h.status === '内定承諾済み' ? '内定承諾済みなのに入職日が空欄' : '入職なのに入職日が空欄';
+    } else if (h.start.getFullYear() === m.getFullYear() && h.start.getMonth() === m.getMonth()) {
+      if (h.status === '内定承諾済み' && opts.importedAt && h.start < opts.importedAt) reason = '入職日を過ぎても内定承諾済みのまま';
+      else if (!M.fac[h.facility]) reason = '施設がマスタにない';
+      else if (!M.job[h.job]) reason = '職種がマスタにない';
+      else if (h.valid && h.fte === null) reason = '非常勤なのに週の所定労働時間が空欄';
+    }
+    if (reason) checks.push({ id: h.id, facility: h.facility, job: h.job, start: h.start, status: h.status, result: h.result, owner: h.owner, reason: reason });
+  });
+  slots.forEach(function (s) {
+    if (!s.known) checks.push({ id: '枠' + s.id, facility: s.facility, job: s.group, start: null, status: '', result: '', owner: s.owner, reason: '募集枠：施設がマスタにない' });
+    else if (!s.cat) checks.push({ id: '枠' + s.id, facility: s.facility, job: s.group, start: null, status: '', result: '', owner: s.owner, reason: '募集枠：資格グループがマスタにない' });
+    if (dupKeys[s.facility + '|' + s.group + '|' + s.role]) checks.push({ id: '枠' + s.id, facility: s.facility, job: s.group + '／' + s.role, start: null, status: '', result: '', owner: s.owner, reason: '募集枠：同じ枠が2件以上ある' });
+  });
+  return { month: m, closed: !!closed, openSlots: openSlots, monthHires: monthHires, byCorp: byCorp, byUnit: byUnit, checks: checks };
+}
+
+/** 月ごとの枠数の推移（締めた月は記録を使う） */
+function computeTrend(M, hires, slots, opts, fromMonth, nMonths) {
+  var out = [];
+  for (var i = 0; i < nMonths; i++) {
+    var m = addMonths_(fromMonth, i);
+    var r = computeMonth(M, hires, slots, { month: m, autoStart: opts.autoStart, importedAt: opts.importedAt, blankCheckFrom: opts.blankCheckFrom, closed: opts.closed });
+    var byCorp = {}, byUnit = {}, med = 0, ns = 0, fee = 0;
+    r.openSlots.forEach(function (s) {
+      byCorp[s.corp] = (byCorp[s.corp] || 0) + 1; byUnit[s.unit] = (byUnit[s.unit] || 0) + 1;
+      if (s.kubun === 'NS法人') ns++; else med++;
+      fee += unitPrice_(M, 'slot', s.kubun);
+    });
+    out.push({ month: m, closed: r.closed, byCorp: byCorp, byUnit: byUnit, med: med, ns: ns, fee: fee });
+  }
+  return out;
+}
+
+/* --- 請求管理アプリのUI側から --- */
+function rowsToObjects(t) { return t.r.map(function (r) { var o = {}; t.h.forEach(function (k, i) { o[k] = r[i]; }); return o; }); }
+function monthResult(m) {
+  var ym = ymKey_(m), c = S.closed[ym];
+  var base = computeMonth(S.M, S.hires, S.slots, { month: m, autoStart: S.autoStart, importedAt: S.importedAt || new Date(), blankCheckFrom: S.blankCheckFrom, closed: {} });
+  var res = { month: m, ym: ym, closed: !!c, checks: base.checks.concat(slotStateChecks_(m)) };
+  if (!c) {
+    res.byCorp = base.byCorp; res.byUnit = base.byUnit;
+    res.slotRows = S.slots.map(function (s) {
+      var st = slotOpenInMonth(s, m, S.idx[s.facility + '|' + s.group + '|' + s.role] || [], S.autoStart);
+      return { id: s.id, facility: s.facility, corp: s.corp, unit: s.unit, kubun: s.kubun, group: s.group, role: s.role, need: st.need === undefined ? s.need : st.need, decided: st.decided, remain: st.remain, start: s.startDate, end: s.endDate, owner: s.owner, open: st.open, reason: st.reason, fee: st.open ? unitPrice_(S.M, 'slot', s.kubun) : 0 };
+    });
+    res.hireRows = base.monthHires.map(function (h) {
+      return { id: h.id, facility: h.facility, corp: h.corp, unit: h.unit, kubun: h.kubun, job: h.job, cat: h.cat, start: h.start, emp: h.emp, fte: h.fte, route: h.route, owner: h.owner, status: h.status, fee: unitPrice_(S.M, h.cat, h.kubun) * (h.fte || 0) };
+    });
+  } else {
+    // 締めの記録だけで組み立てる（あとからkintoneが変わっても、請求済みの額は変わらない）
+    res.closedAt = c.at;
+    res.slotRows = c.rows.filter(function (r) { return r['種類'] === '枠'; }).map(function (r) {
+      return { id: r['レコード番号'], facility: r['施設'], corp: r['法人'], unit: r['請求先'], kubun: r['区分'], group: r['資格グループ／成功報酬の区分'], role: r['役職／職種'], open: true, reason: '', fee: Number(r['金額（円）']) || 0 };
+    });
+    res.hireRows = c.rows.filter(function (r) { return r['種類'] === '入職'; }).map(function (r) {
+      return { id: r['レコード番号'], facility: r['施設'], corp: r['法人'], unit: r['請求先'], kubun: r['区分'], cat: r['資格グループ／成功報酬の区分'], job: r['役職／職種'], fte: Number(r['枠数／常勤換算']), fee: Number(r['金額（円）']) || 0 };
+    });
+    res.byCorp = {}; res.byUnit = {};
+    var b = function (map, key, kubun) { if (!map[key]) { map[key] = { key: key, kubun: kubun, slots: 0, fte: {}, heads: 0, nonAgency: null, slotFee: 0, successFee: 0 }; CATS.forEach(function (x) { map[key].fte[x] = 0; }); } return map[key]; };
+    res.slotRows.forEach(function (s) { [[res.byCorp, s.corp], [res.byUnit, s.unit]].forEach(function (t) { var x = b(t[0], t[1], s.kubun); x.slots++; x.slotFee += s.fee; }); });
+    res.hireRows.forEach(function (h) { [[res.byCorp, h.corp], [res.byUnit, h.unit]].forEach(function (t) { var x = b(t[0], t[1], h.kubun); x.heads++; x.fte[h.cat] = round1_((x.fte[h.cat] || 0) + h.fte); x.successFee += h.fee; }); });
+  }
+  res.tot = { slots: 0, slotFee: 0, successFee: 0, heads: 0, fte: 0 };
+  Object.keys(res.byCorp).forEach(function (k) { var x = res.byCorp[k]; res.tot.slots += x.slots; res.tot.slotFee += x.slotFee; res.tot.successFee += x.successFee; res.tot.heads += x.heads; CATS.forEach(function (c) { res.tot.fte += x.fte[c]; }); });
+  res.tot.fte = round1_(res.tot.fte);
+  return res;
+}
+function csvLine(a) { return a.map(function (v) { v = String(v === null || v === undefined ? '' : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(','); }
+function parseCSV(text) {
+  text = text.replace(/^﻿/, '');
+  var rows = [], row = [], f = '', q = false;
+  for (var i = 0; i < text.length; i++) {
+    var c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true;
+    else if (c === ',') { row.push(f); f = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(f); rows.push(row); row = []; f = ''; }
+    else f += c;
+  }
+  if (f !== '' || row.length) { row.push(f); rows.push(row); }
+  return rows.filter(function (r) { return r.join('') !== ''; });
+}
+function table_(text) { var v = parseCSV(text); return { h: (v[0] || []).map(function (k) { k = k.trim(); return ALIAS[k] || k; }), r: v.slice(1) }; }
+function b64(s) { var b = atob(s), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+async function decryptBundle(enc, password) {
+  var salt = b64(enc.salt), iv = b64(enc.iv), ct = b64(enc.ct), mac = b64(enc.mac);
+  var base = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+  var bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: salt, iterations: enc.iter, hash: 'SHA-256' }, base, 512));
+  var hk = await crypto.subtle.importKey('raw', bits.slice(32), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
+  var both = new Uint8Array(iv.length + ct.length); both.set(iv); both.set(ct, iv.length);
+  if (!(await crypto.subtle.verify('HMAC', hk, mac, both))) throw new Error('password');
+  var ak = await crypto.subtle.importKey('raw', bits.slice(0, 32), { name: 'AES-CBC' }, false, ['decrypt']);
+  var gz = await crypto.subtle.decrypt({ name: 'AES-CBC', iv: iv }, ak, ct);
+  var plain = await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  return JSON.parse(plain);
+}
+function rawFromBundle(B) {
+  var F = {}; B.files.forEach(function (f) { F[f.path] = f; });
+  var need = ['データ/募集枠.csv', 'データ/応募入職.csv', 'マスタ/マスタ_施設.csv', 'マスタ/マスタ_職種.csv', 'マスタ/マスタ_資格グループ.csv', 'マスタ/マスタ_単価.csv'];
+  var miss = need.filter(function (p) { return !F[p]; });
+  if (miss.length) throw new Error('SharePointのフォルダに、次のファイルがありません：\n' + miss.join('\n'));
+  var settings = {};
+  if (F['マスタ/設定.csv']) parseCSV(F['マスタ/設定.csv'].text).forEach(function (r) { if (r[0]) settings[r[0].trim()] = (r[1] || '').trim(); });
+  var mt = [F['データ/募集枠.csv'].mtime, F['データ/応募入職.csv'].mtime].sort()[0];
+  settings['取込日時'] = mt;
+  var closed = { h: CLOSED_HEADER, r: [] }, hist = {}, histN = {}, dec = {}, decN = {};
+  B.files.forEach(function (f) {
+    if (f.path.indexOf('締めの記録/') === 0 && /\.csv$/i.test(f.path)) closed.r = closed.r.concat(parseCSV(f.text).slice(1));
+    var m = f.path.match(/^データ\/履歴\/(募集枠|決定者)_(\d{4})(\d{2})(\d{2})(?:_(\d+))?\.csv$/i);
+    if (m) {
+      var d = m[2] + '-' + m[3] + '-' + m[4], n = Number(m[5] || 1), H = m[1] === '募集枠' ? hist : dec, N = m[1] === '募集枠' ? histN : decN;
+      if (!(d in N) || n > N[d]) { N[d] = n; H[d] = f.path; }
+    }
+  });
+  return { fac: parseCSV(F['マスタ/マスタ_施設.csv'].text), job: parseCSV(F['マスタ/マスタ_職種.csv'].text), grp: parseCSV(F['マスタ/マスタ_資格グループ.csv'].text), price: parseCSV(F['マスタ/マスタ_単価.csv'].text),
+    cand: table_(F['データ/応募入職.csv'].text), slot: table_(F['データ/募集枠.csv'].text), settings: settings, closed: closed, files: F, hist: hist, dec: dec, generatedAt: B.generatedAt };
+}
+var CLOSED_HEADER = ['対象月', '種類', 'レコード番号', '施設', '法人', '請求先', '区分', '資格グループ／成功報酬の区分', '役職／職種', '枠数／常勤換算', '金額（円）', '締めた日時'];
+var ALIAS = { '必要人数（常勤換算）': '必要人数', 'オーダー人数（常勤換算）': '必要人数', 'オーダー人数': '必要人数', '募集終了日（充足・中止）': '募集終了日', '$id': 'レコード番号', 'レコード番号（自動）': 'レコード番号' };
+</script>
+<script>
+/* ===== 売上統合 ===== */
+var S = {};
+var U = {};
+var TEAMS = [
+  { k: 'saiyo', n: '採用T', d: '枠＋成功報酬', c: 'var(--saiyo)' },
+  { k: 'koho', n: '広報T', d: '制作費＋工数', c: 'var(--koho)' },
+  { k: 'kosu', n: '企画T・医師採用', d: '工数', c: 'var(--kosu)' },
+  { k: 'teigaku', n: '定額契約', d: '宇治・きづ川など', c: 'var(--teigaku)' }
+];
+var TEAM = {}; TEAMS.forEach(function (t) { TEAM[t.k] = t; });
+var X3 = ['NSリヤンド', 'NSライフ'];
+var $ = function (id) { return document.getElementById(id); };
+var esc = function (s) { return String(s === null || s === undefined ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+var yen = function (n) { return Math.round(n || 0).toLocaleString('ja-JP'); };
+var man = function (n) { return (Math.round((n || 0) / 1000) / 10).toLocaleString('ja-JP', { minimumFractionDigits: 1, maximumFractionDigits: 1 }); };
+var ymOf = function (d) { return d ? d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) : ''; };
+var ymLabel = function (ym) { var a = ym.split('-'); return a[0] + '年' + (+a[1]) + '月'; };
+var num = function (v) { if (v === null || v === undefined || v === '') return 0; var n = Number(String(v).replace(/[¥,\s円]/g, '')); return isNaN(n) ? 0 : n; };
+var dt = function (d) { return d ? d.toLocaleString('ja-JP', { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'; };
+/* Excelの日付（通し番号）や「2026年12月」「2026/12/」を、年月（2026-12）にする */
+function ymFromCell(v) {
+  if (v === null || v === undefined || v === '') return '';
+  var s = String(v).trim();
+  if (/^\d{5}(\.\d+)?$/.test(s)) { var d = new Date(Date.UTC(1899, 11, 30) + Math.floor(Number(s)) * 864e5); return d.getUTCFullYear() + '-' + ('0' + (d.getUTCMonth() + 1)).slice(-2); }
+  var m = s.match(/(\d{4})\s*[年\/\-.]\s*(\d{1,2})/); if (m) return m[1] + '-' + ('0' + m[2]).slice(-2);
+  return '';
+}
+function dateFromCell(v) { var s = String(v || '').trim(); if (/^\d{5}(\.\d+)?$/.test(s)) { var d = new Date(Date.UTC(1899, 11, 30) + Math.floor(Number(s)) * 864e5); return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()); } return toDate_(s); }
+function addYm(ym, n) { var a = ym.split('-'); var d = new Date(+a[0], +a[1] - 1 + n, 1); return ymOf(d); }
+function csvRows(text) { return parseCSV(text || ''); }
+function objs(text) { var v = csvRows(text); var h = (v[0] || []).map(function (x) { return String(x).trim(); }); return v.slice(1).filter(function (r) { return r.some(function (x) { return String(x).trim() !== ''; }); }).map(function (r) { var o = {}; h.forEach(function (k, i) { o[k] = (r[i] || '').trim(); }); return o; }); }
+
+/* ---------- 法人のそろえ方 ---------- */
+var STRIP = /(医療法人社団|医療法人財団|医療法人|社会福祉法人|一般社団法人|一般財団法人|公益社団法人|公益財団法人|学校法人|株式会社|（株）|\(株\)|[\s　・\-‐－―_（）()【】「」]|様)/g;
+function norm(s) { return String(s || '').replace(STRIP, ''); }
+function mapCorp(name) {
+  var n = String(name || '').trim(); if (!n) return null;
+  if (U.alias[n]) return U.alias[n];
+  if (U.corp[n]) return n;
+  var nn = norm(n), best = null;
+  Object.keys(U.corp).forEach(function (k) { var nk = norm(k); if (nk && nn.indexOf(nk) === 0 && (!best || nk.length > norm(best).length)) best = k; });
+  if (best) return best;
+  var na = Object.keys(U.alias).filter(function (k) { var nk = norm(k); return nk && nn.indexOf(nk) === 0; }).sort(function (a, b) { return norm(b).length - norm(a).length; })[0];
+  return na ? U.alias[na] : null;
+}
+function kaikei(corp) { var c = U.corp[corp]; return c ? c.kaikei : ''; }
+
+/* ---------- 読み込み ---------- */
+function initAll(B) {
+  var raw = rawFromBundle(B);
+  // 採用T（請求管理アプリと同じ準備）
+  S.raw = raw;
+  S.M = buildMasters(raw.fac, raw.job, raw.grp, raw.price);
+  S.hires = prepareCandidates(rowsToObjects(raw.cand), S.M);
+  S.slots = prepareSlots(rowsToObjects(raw.slot), S.M);
+  S.idx = indexHires_(S.hires);
+  S.autoStart = toDate_(raw.settings['入職を自動で差し引き始める日']) || new Date(2026, 11, 1);
+  S.blankCheckFrom = toDate_(raw.settings['入職日の空欄を要確認に出す開始日']) || new Date(2026, 3, 1);
+  S.importedAt = raw.settings['取込日時'] ? new Date(raw.settings['取込日時']) : null;
+  S.closed = {};
+  rowsToObjects(raw.closed).forEach(function (r) {
+    var ym = String(r['対象月']).slice(0, 7);
+    (S.closed[ym] = S.closed[ym] || { slotIds: [], hireIds: [], rows: [], at: r['締めた日時'] });
+    S.closed[ym].rows.push(r);
+    if (r['種類'] === '枠') S.closed[ym].slotIds.push(String(r['レコード番号']));
+    if (r['種類'] === '入職') S.closed[ym].hireIds.push(String(r['レコード番号']));
+  });
+  buildHistory_(raw);
+  // マスタ
+  var F = raw.files, get = function (p) { return F[p] ? F[p].text : ''; };
+  U.gen = B.generatedAt ? new Date(B.generatedAt) : null;
+  U.corp = {}; objs(get('マスタ/売上統合/法人一覧.csv')).forEach(function (r) { if (r['法人']) U.corp[r['法人']] = { kubun: r['区分'], group: r['グループ'], kaikei: r['会計'] }; });
+  U.alias = {}; objs(get('マスタ/売上統合/名称対応表.csv')).forEach(function (r) { if (r['元の名称'] && r['法人']) U.alias[r['元の名称']] = r['法人']; });
+  U.teigaku = objs(get('マスタ/売上統合/定額契約.csv'));
+  U.teiki = objs(get('マスタ/売上統合/広報T定期案件.csv'));
+  U.src = {
+    saiyo: { at: S.importedAt },
+    koho: F['売上統合/広報T_見積管理表.csv'] ? { at: new Date(F['売上統合/広報T_見積管理表.csv'].mtime) } : null,
+    kosu: F['売上統合/工数_請求額.csv'] ? { at: new Date(F['売上統合/工数_請求額.csv'].mtime), name: F['売上統合/工数_請求額.csv'].name || '' } : null
+  };
+  U.koho = parseKoho(get('売上統合/広報T_見積管理表.csv'));
+  U.kosu = parseKosu(get('売上統合/工数_請求額.csv'), get('売上統合/工数_入力.csv'));
+  // 月の選択肢：新料金の開始月〜今月の翌月
+  var now = new Date(), months = [], m = ymOf(S.autoStart), last = addYm(ymOf(now), 1);
+  while (m <= last) { months.push(m); m = addYm(m, 1); }
+  U.months = months;
+  var def = months.filter(function (x) { return x <= ymOf(now); }).slice(-1)[0] || months[0];
+  $('month').innerHTML = months.slice().reverse().map(function (x) { return '<option value="' + x + '"' + (x === def ? ' selected' : '') + '>' + ymLabel(x) + '分' + (S.closed[x] ? '　採用T締め済み' : '') + '</option>'; }).join('');
+  $('gen').textContent = 'PCからの更新 ' + dt(U.gen);
+  U.basis = 'kanri'; U.x3 = false; U.tab = 'corp';
+  $('loading').hidden = true; $('app').hidden = false;
+  render();
+}
+
+/* 広報T：見積管理表（シート「見積管理表_最新」をCSVにしたもの。1列目は行番号） */
+function parseKoho(text) {
+  var v = csvRows(text); if (!v.length) return null;
+  var hi = -1;
+  for (var i = 0; i < Math.min(v.length, 15); i++) { var j = v[i].map(function (x) { return String(x).replace(/\s/g, ''); }); if (j.indexOf('法人名') >= 0 && j.indexOf('請求予定月') >= 0) { hi = i; break; } }
+  if (hi < 0) return { error: '見積管理表の見出し（法人名・請求予定月）が見つかりません', rows: [] };
+  var h = v[hi].map(function (x) { return String(x).replace(/\s/g, ''); });
+  var col = function (name) { return h.indexOf(name); };
+  var C = { corp: col('法人名'), kubun: col('法人区分'), start: col('着手開始月'), name: col('見積書案件名'), by: col('作成者'), ym: col('請求予定月'), sent: col('見積書送付完了'), done: col('納品状況'), hours: col('工数'),
+    jinken: col('NSI人件費'), gaichu: col('外注費用（税抜）'), other: col('その他請求（非課税）'), amt: col('見積金額（税抜）'), amt2: col('見積金額（税抜）＋その他請求') };
+  var rows = [];
+  for (var k = hi + 1; k < v.length; k++) {
+    var r = v[k], g = function (c) { return c >= 0 ? String(r[c] === undefined ? '' : r[c]).trim() : ''; };
+    if (!g(C.corp) || g(C.corp) === '法人名') continue;
+    var a2 = g(C.amt2);
+    rows.push({ row: r[0], no: r[1], corpName: g(C.corp), kubun: g(C.kubun), name: g(C.name).replace(/^[\s　]+/, ''), by: g(C.by), ym: ymFromCell(g(C.ym)), ymRaw: g(C.ym), start: ymFromCell(g(C.start)),
+      sent: g(C.sent), done: g(C.done), hours: num(g(C.hours)), jinken: num(g(C.jinken)), gaichu: num(g(C.gaichu)),
+      amount: a2 !== '' ? num(a2) : num(g(C.amt)) + num(g(C.other)), amtBlank: g(C.amt) === '' && a2 === '' });
+  }
+  return { rows: rows };
+}
+
+/* 工数：工数見込みのExcel（請求額（請求先ごと）と、工数見込み入力） */
+function parseKosu(billText, inText) {
+  if (!billText) return null;
+  var b = csvRows(billText), res = { ym: '', state: '', rows: [], members: [], fixedDate: '' };
+  b.forEach(function (r) {
+    if (r[1] === '対象月') res.ym = ymFromCell(r[3]);
+    if (r[1] === '状態') res.state = r[3] || '';
+  });
+  var hi = b.findIndex(function (r) { return r.indexOf('請求先') >= 0 && r.indexOf('法人') >= 0; });
+  if (hi >= 0) {
+    var h = b[hi], c = function (n) { return h.indexOf(n); };
+    var ci = { name: c('請求先'), kubun: c('区分'), corp: c('法人'), kh: c('企画T（h）'), ky: c('企画T（円）'), dh: c('医師採用・梅田さん（h）'), dy: c('医師採用・梅田さん（円）'), tot: c('合計（円）') };
+    b.slice(hi + 1).forEach(function (r) {
+      if (!r[ci.name] || r[ci.name] === '合計') return;
+      res.rows.push({ name: r[ci.name], kubun: r[ci.kubun], corp: r[ci.corp], kh: num(r[ci.kh]), ky: num(r[ci.ky]), dh: num(r[ci.dh]), dy: num(r[ci.dy]), tot: num(r[ci.tot]) });
+    });
+  }
+  var t = csvRows(inText || '');
+  var rowOf = function (label) { return t.filter(function (r) { return r[2] === label; })[0]; };
+  t.forEach(function (r) { var i = r.indexOf('確定日（翌月初めに直し終えた日）'); if (i >= 0) res.fixedDate = r[i + 2] || ''; });
+  var nm = rowOf('名前'), sh = rowOf('所定の時間（h）'), tot = rowOf('入力した合計（h）'), tm = rowOf('チーム');
+  if (nm) for (var k = 4; k < nm.length; k += 2) { if (nm[k]) res.members.push({ name: nm[k], team: tm ? tm[k] : '', shotei: num(sh && sh[k]), total: num(tot && tot[k]) }); }
+  return res;
+}
+
+/* ---------- 月の計算 ---------- */
+function compute(ym) {
+  var items = [], checks = [], d = ym.split('-'), mDate = new Date(+d[0], +d[1] - 1, 1);
+  var add = function (team, corpName, label, amount, extra) {
+    var corp = mapCorp(corpName);
+    items.push(Object.assign({ team: team, corpName: corpName, corp: corp || '（法人が未設定）', mapped: !!corp, label: label, amount: amount, x3add: 0 }, extra || {}));
+  };
+  var ck = function (team, what, detail, who) { checks.push({ team: team, what: what, detail: detail || '', who: who || '' }); };
+
+  // 採用T
+  var R = monthResult(mDate);
+  Object.keys(R.byCorp).forEach(function (k) {
+    var x = R.byCorp[k];
+    if (x.slotFee) add('saiyo', k, '枠料金（' + x.slots + '枠）', x.slotFee, { kind: '枠料金' });
+    if (x.successFee) add('saiyo', k, '成功報酬（' + x.heads + '人）', x.successFee, { kind: '成功報酬' });
+  });
+  U.saiyoClosed = R.closed;
+  R.checks.forEach(function (c) { ck('saiyo', c.reason, c.id + '　' + (c.facility || '') + '　' + (c.job || ''), c.owner); });
+  if (S.importedAt && (new Date() - S.importedAt) > 36 * 3600e3) ck('saiyo', 'kintoneのデータが古い', '最後の取り込み：' + dt(S.importedAt) + '（小迫さんのGASが動いているか確認）');
+
+  // 広報T
+  if (!U.koho) ck('koho', '見積管理表が読めていない', 'PCの同期フォルダに見積管理表があるか、更新の記録を確認');
+  else if (U.koho.error) ck('koho', '見積管理表が読めていない', U.koho.error);
+  else {
+    var prev = addYm(ym, -1), monthOver = ymOf(new Date()) > ym;   // この月の分は、月が終わってから確認する（月の途中は納品前の案件が多いため）
+    U.koho.rows.forEach(function (r) {
+      var done = r.done === '〇' || r.done === '○';
+      if (r.ym === ym && done) {
+        var x3add = X3.indexOf(mapCorp(r.corpName)) >= 0 ? r.jinken * 2 : 0;
+        add('koho', r.corpName, r.name, r.amount, { by: r.by, hours: r.hours, jinken: r.jinken, x3add: x3add, src: '見積管理表 ' + r.row + '行目' });
+        if (!mapCorp(r.corpName)) ck('koho', '法人名が対応表にない', r.corpName + '　' + r.name, r.by);
+        if (r.hours === 0) ck('koho', '工数が0hの見積', r.corpName + '　' + r.name + '（' + yen(r.amount) + '円）', r.by);
+        if (r.sent !== '〇' && r.sent !== '○') ck('koho', '見積書送付が〇でないのに納品済み', r.corpName + '　' + r.name, r.by);
+      }
+      if (r.ym === ym && !r.amount) ck('koho', '見積金額が0円・空欄', r.corpName + '　' + r.name, r.by);
+      if (done && !r.ym) ck('koho', '納品済みなのに請求予定月が空欄', r.corpName + '　' + r.name + '（' + yen(r.amount) + '円）', r.by);
+      if ((r.ym === prev || (r.ym === ym && monthOver)) && !done) ck('koho', (r.ym === ym ? 'この月' : '前月') + 'の請求予定なのに納品状況が〇でない', r.corpName + '　' + r.name + '（' + yen(r.amount) + '円・納品状況「' + (r.done || '空欄') + '」）', r.by);
+    });
+    U.teiki.forEach(function (t) {
+      var c = t['法人名（見積管理表の表記）'], kw = t['案件名に含まれる言葉'], st = t['開始月'], en = t['終了月'];
+      if (!c || !kw || (st && ym < st) || (en && ym > en)) return;
+      var has = U.koho.rows.some(function (r) { return r.corpName === c && r.name.indexOf(kw) >= 0 && r.ym === ym; });
+      if (!has) ck('koho', '定期案件の行がない（入力忘れの可能性）', c + '　' + kw + '（目安 ' + yen(num(t['月額の目安（税抜）'])) + '円）');
+    });
+  }
+
+  // 工数
+  if (!U.kosu) ck('kosu', '工数見込みのExcelが読めていない', '「01_企画T_医師T_工数入力用ファイル」にExcelがあるか確認');
+  else if (U.kosu.ym !== ym) ck('kosu', '工数見込みのExcelが別の月の分', 'Excelの対象月は ' + (U.kosu.ym ? ymLabel(U.kosu.ym) : '空欄') + '。この月の工数は入っていません');
+  else {
+    U.kosu.rows.forEach(function (r) {
+      if (!r.tot || r.corp === '社内（請求なし）') return;
+      var corp = r.corp;
+      items.push({ team: 'kosu', corpName: r.name, corp: U.corp[corp] ? corp : (mapCorp(corp) || mapCorp(r.name) || '（法人が未設定）'), mapped: !!(U.corp[corp] || mapCorp(corp) || mapCorp(r.name)), label: r.name + '（企画T ' + Math.round(r.kh * 10) / 10 + 'h／医師 ' + Math.round(r.dh * 10) / 10 + 'h）', amount: r.tot, x3add: 0, src: '工数見込みのExcel' });
+    });
+    items.forEach(function (it) { if (it.team === 'kosu' && !it.mapped) ck('kosu', '請求先の法人が設定にない', it.corpName); });
+    U.kosu.members.forEach(function (m) {
+      if (!m.total) ck('kosu', '見込みを入力していないメンバーがいる', m.name + '（' + m.team + '）', m.name);
+      else if (m.shotei && Math.abs(m.total - m.shotei) / m.shotei > 0.2) ck('kosu', '合計時間が所定の時間から20%以上ずれている', m.name + '：入力 ' + Math.round(m.total) + 'h／所定 ' + Math.round(m.shotei) + 'h', m.name);
+    });
+    if (!U.kosu.fixedDate) ck('kosu', '確定日が空欄（見込みのまま）', '翌月初めに実態とずれていれば直し、「工数見込み入力」の確定日を入れる');
+  }
+
+  // 定額
+  U.teigaku.forEach(function (t) {
+    var st = t['開始月'], en = t['終了月'];
+    if ((st && ym < st) || (en && ym > en)) return;
+    add('teigaku', t['法人'], t['内容'], num(t['月額（税抜）']), { src: '定額契約の一覧' });
+  });
+
+  // 3倍・会計
+  items.forEach(function (it) {
+    it.isX3 = X3.indexOf(it.corp) >= 0;
+    if (it.isX3 && it.team !== 'koho' && it.team !== 'teigaku') it.x3add = it.amount * 2;
+    it.kaikei = kaikei(it.corp);
+  });
+  var seen = {};
+  items.forEach(function (it) { if (it.mapped && !it.kaikei && !seen[it.corp]) { seen[it.corp] = 1; ck('common', '法人の会計（財務・管理）が未設定', it.corp + '（法人一覧の「会計」を入れる。空欄の間は財務会計として数えています）'); } });
+  return { ym: ym, items: items, checks: checks };
+}
+function val(it) { return it.amount + (U.x3 ? it.x3add : 0); }
+function visible(items) { return items.filter(function (it) { return U.basis === 'kanri' || it.kaikei !== '管理会計'; }); }
+
+/* ---------- 描画 ---------- */
+function render() {
+  var ym = $('month').value; U.R = compute(ym);
+  var items = visible(U.R.items), tot = items.reduce(function (a, it) { return a + val(it); }, 0);
+  var byTeam = {}; TEAMS.forEach(function (t) { byTeam[t.k] = { amt: 0, n: 0 }; });
+  items.forEach(function (it) { byTeam[it.team].amt += val(it); byTeam[it.team].n++; });
+  var ckBy = {}; U.R.checks.forEach(function (c) { ckBy[c.team] = (ckBy[c.team] || 0) + 1; });
+  $('totLabel').textContent = (U.basis === 'kanri' ? '管理会計の売上' : '財務会計の売上') + (U.x3 ? '（リヤンド3倍）' : '') + ' — ' + ymLabel(ym) + '分';
+  $('tot').innerHTML = man(tot) + '<small>万円</small>';
+  $('totSub').innerHTML = '<span class="num">' + yen(tot) + '</span> 円　／　' + Object.keys(groupBy(items, 'corp')).length + '法人';
+  $('totBar').innerHTML = TEAMS.map(function (t) { return byTeam[t.k].amt > 0 ? '<span style="width:' + (byTeam[t.k].amt / tot * 100) + '%;background:' + t.c + '" title="' + t.n + '"></span>' : ''; }).join('');
+  var chips = [];
+  chips.push(U.saiyoClosed ? '<span class="chip ok">採用T：締め済み（記録から）</span>' : '<span class="chip">採用T：未確定（自動計算）</span>');
+  if (U.kosu && U.kosu.ym === ym) chips.push('<span class="chip' + (U.kosu.fixedDate ? ' ok' : '') + '">工数：' + esc(U.kosu.fixedDate ? '確定' : '見込み') + '</span>');
+  chips.push(U.R.checks.length ? '<span class="chip warn">要確認 ' + U.R.checks.length + '件</span>' : '<span class="chip ok">要確認 0件</span>');
+  $('totChips').innerHTML = chips.join('');
+  $('teams').innerHTML = TEAMS.map(function (t) {
+    var a = byTeam[t.k].amt;
+    return '<div class="team" data-t="' + t.k + '"><div class="bar" style="background:' + t.c + '"></div><div class="pct num">' + (tot ? Math.round(a / tot * 100) : 0) + '%</div>' +
+      '<div class="n"><span class="dot" style="background:' + t.c + '"></span>' + t.n + '</div><div class="v num">' + man(a) + '<small>万円</small></div><div class="m">' + t.d + '　' + byTeam[t.k].n + '件</div>' +
+      (ckBy[t.k] ? '<span class="flag">要確認 ' + ckBy[t.k] + '</span>' : '') + '</div>';
+  }).join('');
+  Array.prototype.forEach.call(document.querySelectorAll('.team'), function (el) { el.onclick = function () { U.tab = 'items'; U.teamFilter = el.dataset.t; render(); }; });
+  var n = U.R.checks.length;
+  var tabs = [['corp', '法人別'], ['items', '明細'], ['checks', '要確認<span class="cnt' + (n ? '' : ' zero') + '">' + n + '</span>'], ['src', 'データの状態']];
+  $('tabs').innerHTML = tabs.map(function (t) { return '<button data-t="' + t[0] + '" class="' + (U.tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>'; }).join('');
+  Array.prototype.forEach.call($('tabs').children, function (b) { b.onclick = function () { U.tab = b.dataset.t; if (U.tab !== 'items') U.teamFilter = ''; render(); }; });
+  VIEWS[U.tab](items);
+}
+function groupBy(a, k) { var o = {}; a.forEach(function (x) { (o[x[k]] = o[x[k]] || []).push(x); }); return o; }
+function legend() { return '<div class="legend">' + TEAMS.map(function (t) { return '<span><span class="dot" style="background:' + t.c + '"></span>' + t.n + '</span>'; }).join('') + '</div>'; }
+
+var VIEWS = {};
+VIEWS.corp = function (items) {
+  var g = groupBy(items, 'corp');
+  var rows = Object.keys(g).map(function (c) {
+    var o = { corp: c, kaikei: kaikei(c) || '', x3: X3.indexOf(c) >= 0, t: {}, tot: 0 };
+    TEAMS.forEach(function (t) { o.t[t.k] = 0; });
+    g[c].forEach(function (it) { o.t[it.team] += val(it); o.tot += val(it); });
+    return o;
+  }).sort(function (a, b) { return b.tot - a.tot; });
+  var max = rows.length ? rows[0].tot : 1;
+  var bars = '<div class="panel" style="margin-bottom:16px">' + legend() + '<div class="cbars">' + rows.map(function (r) {
+    return '<div class="crow" data-c="' + esc(r.corp) + '"><div class="nm">' + esc(r.corp) + '<em>' + esc(r.kaikei === '管理会計' ? '管理のみ' : r.kaikei ? '' : '会計未設定') + '</em></div><div class="track">' +
+      TEAMS.map(function (t) { return r.t[t.k] ? '<span style="width:' + (r.t[t.k] / max * 100) + '%;background:' + t.c + '" title="' + t.n + '：' + yen(r.t[t.k]) + '円"></span>' : ''; }).join('') +
+      '</div><div class="amt num">' + man(r.tot) + ' 万円</div></div>';
+  }).join('') + (rows.length ? '' : '<div class="empty">この月の売上はまだありません</div>') + '</div></div>';
+  var cols = TEAMS.map(function (t) { return '<th class="n">' + t.n + '</th>'; }).join('');
+  var sum = {}; TEAMS.forEach(function (t) { sum[t.k] = rows.reduce(function (a, r) { return a + r.t[t.k]; }, 0); });
+  var table = '<div class="tools"><span class="note" style="margin:0">全社の請求額入力Excelには、管理会計・3倍なしの表示でCSVを保存して使います。</span><div class="grow"></div><button class="btn" id="csv">CSVで保存</button></div>' +
+    '<div class="twrap"><table><thead><tr><th>法人</th><th>会計</th>' + cols + '<th class="n">合計</th></tr></thead><tbody>' +
+    rows.map(function (r) { return '<tr data-c="' + esc(r.corp) + '" style="cursor:pointer"><td>' + esc(r.corp) + (r.x3 && U.x3 ? ' <span class="tag">×3</span>' : '') + '</td><td class="muted">' + esc(r.kaikei || '未設定') + '</td>' + TEAMS.map(function (t) { return '<td class="n num">' + (r.t[t.k] ? yen(r.t[t.k]) : '<span class="muted">—</span>') + '</td>'; }).join('') + '<td class="n num"><b>' + yen(r.tot) + '</b></td></tr>'; }).join('') +
+    '</tbody><tfoot><tr><td>合計（' + rows.length + '法人）</td><td></td>' + TEAMS.map(function (t) { return '<td class="n num">' + yen(sum[t.k]) + '</td>'; }).join('') + '<td class="n num">' + yen(rows.reduce(function (a, r) { return a + r.tot; }, 0)) + '</td></tr></tfoot></table></div>';
+  $('view').innerHTML = bars + table;
+  Array.prototype.forEach.call(document.querySelectorAll('[data-c]'), function (el) { el.onclick = function () { U.tab = 'items'; U.corpFilter = el.dataset.c; U.teamFilter = ''; render(); }; });
+  $('csv').onclick = function () {
+    var lines = [['法人', '会計'].concat(TEAMS.map(function (t) { return t.n; })).concat(['合計'])].concat(rows.map(function (r) { return [r.corp, r.kaikei].concat(TEAMS.map(function (t) { return Math.round(r.t[t.k]); })).concat([Math.round(r.tot)]); }));
+    download('売上統合_' + U.R.ym + '_法人別' + (U.basis === 'zaimu' ? '_財務' : '') + (U.x3 ? '_3倍' : '') + '.csv', lines.map(csvLine).join('\r\n'));
+  };
+};
+VIEWS.items = function (items) {
+  var tf = U.teamFilter || '', cf = U.corpFilter || '', q = U.q || '';
+  var list = items.filter(function (it) { return (!tf || it.team === tf) && (!cf || it.corp === cf) && (!q || (it.corp + it.corpName + it.label + (it.by || '')).indexOf(q) >= 0); })
+    .sort(function (a, b) { return TEAMS.indexOf(TEAM[a.team]) - TEAMS.indexOf(TEAM[b.team]) || val(b) - val(a); });
+  var corps = Object.keys(groupBy(items, 'corp')).sort(function (a, b) { return a.localeCompare(b, 'ja'); });
+  $('view').innerHTML = '<div class="tools"><div class="seg" id="tf"><button data-v="" class="' + (tf ? '' : 'on') + '">すべて</button>' + TEAMS.map(function (t) { return '<button data-v="' + t.k + '" class="' + (tf === t.k ? 'on' : '') + '">' + t.n + '</button>'; }).join('') + '</div>' +
+    '<select id="cf"><option value="">すべての法人</option>' + corps.map(function (c) { return '<option' + (c === cf ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select>' +
+    '<input class="search" id="q" placeholder="キーワードで絞り込み" value="' + esc(q) + '"><div class="grow"></div><button class="btn" id="csv">CSVで保存</button></div>' +
+    '<div class="twrap"><table><thead><tr><th>チーム</th><th>法人</th><th>元の名称</th><th>内容</th><th>担当</th><th class="n">金額（円）</th></tr></thead><tbody>' +
+    list.map(function (it) { var t = TEAM[it.team]; return '<tr><td><span class="tag"><span class="dot" style="background:' + t.c + '"></span>' + t.n + '</span></td><td>' + esc(it.corp) + '</td><td class="muted">' + esc(it.corpName) + '</td><td class="wrap">' + esc(it.label) + (it.src ? ' <span class="muted">' + esc(it.src) + '</span>' : '') + '</td><td>' + esc(it.by || '') + '</td><td class="n num">' + yen(val(it)) + (U.x3 && it.x3add ? ' <span class="tag">×3</span>' : '') + '</td></tr>'; }).join('') +
+    '</tbody><tfoot><tr><td colspan="5">合計（' + list.length + '件）</td><td class="n num">' + yen(list.reduce(function (a, it) { return a + val(it); }, 0)) + '</td></tr></tfoot></table></div>';
+  Array.prototype.forEach.call($('tf').children, function (b) { b.onclick = function () { U.teamFilter = b.dataset.v; render(); }; });
+  $('cf').onchange = function () { U.corpFilter = this.value; render(); };
+  $('q').oninput = function () { U.q = this.value; var p = this.selectionStart; render(); var e = $('q'); e.focus(); e.setSelectionRange(p, p); };
+  $('csv').onclick = function () { download('売上統合_' + U.R.ym + '_明細.csv', [['チーム', '法人', '元の名称', '内容', '担当', '金額（円）']].concat(list.map(function (it) { return [TEAM[it.team].n, it.corp, it.corpName, it.label, it.by || '', Math.round(val(it))]; })).map(csvLine).join('\r\n')); };
+};
+var CK_TEAMS = [{ k: 'saiyo', n: '採用T', h: '入力漏れ・ステータスの遅れ' }, { k: 'koho', n: '広報T', h: '請求月のずれ・見積の中身の漏れ' }, { k: 'kosu', n: '企画T・医師採用', h: '入力漏れ・見込みの直し忘れ' }, { k: 'common', n: '定額・共通', h: '会計の設定など' }];
+VIEWS.checks = function () {
+  var by = groupBy(U.R.checks, 'team'), f = U.ckFilter || '';
+  var colorOf = function (k) { return k === 'common' ? 'var(--teigaku)' : TEAM[k].c; };
+  var html = '<div class="ckgrid">' + CK_TEAMS.map(function (t) { var n = (by[t.k] || []).length; return '<div class="ck' + (f === t.k ? ' on' : '') + '" data-k="' + t.k + '"><div class="n"><span class="dot" style="background:' + colorOf(t.k) + '"></span>' + t.n + '</div><div class="v num ' + (n ? 'some' : 'zero') + '">' + n + '</div><div class="d">' + t.h + '</div></div>'; }).join('') + '</div>';
+  html += '<p class="note">締める前に0件にするか、問題がないことを確かめます。採用Tの分は、請求管理アプリの「要確認」タブと同じ内容です。直したものは、翌朝の更新（または「今すぐ更新」）で消えます。</p>';
+  CK_TEAMS.filter(function (t) { return !f || f === t.k; }).forEach(function (t) {
+    var list = by[t.k] || []; if (!list.length) return;
+    var g = groupBy(list, 'what');
+    Object.keys(g).forEach(function (w) {
+      html += '<div class="group panel" style="padding:14px 16px"><h4><span class="dot" style="background:' + colorOf(t.k) + '"></span>' + esc(t.n) + '：' + esc(w) + ' <span class="c">' + g[w].length + '件</span></h4>' +
+        '<div class="twrap" style="max-height:320px"><table><tbody>' + g[w].map(function (c) { return '<tr><td class="wrap">' + esc(c.detail) + '</td><td class="muted" style="width:120px">' + esc(c.who) + '</td></tr>'; }).join('') + '</tbody></table></div></div>';
+    });
+  });
+  if (!U.R.checks.length) html += '<div class="panel empty">要確認はありません</div>';
+  $('view').innerHTML = html;
+  Array.prototype.forEach.call(document.querySelectorAll('.ck'), function (el) { el.onclick = function () { U.ckFilter = U.ckFilter === el.dataset.k ? '' : el.dataset.k; VIEWS.checks(); }; });
+};
+VIEWS.src = function () {
+  var k = U.kosu, kh = U.koho;
+  var card = function (t, rows) { return '<div class="panel src"><div class="t"><span class="dot" style="background:' + t.c + '"></span>' + t.n + '</div><dl>' + rows.map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + r[1] + '</dd>'; }).join('') + '</dl></div>'; };
+  $('view').innerHTML = '<div class="srcs">' +
+    card(TEAM.saiyo, [['元', 'kintone（請求管理アプリと同じデータ）'], ['取り込み', esc(dt(S.importedAt))], ['この月', U.saiyoClosed ? '締め済み（記録）' : '未確定（自動計算）']]) +
+    card(TEAM.koho, [['元', '見積管理表（見積管理表_最新）'], ['更新', esc(dt(U.src.koho && U.src.koho.at))], ['行数', kh && kh.rows ? kh.rows.length + '行' : '読めていない']]) +
+    card(TEAM.kosu, [['元', esc(U.src.kosu ? U.src.kosu.name || '工数見込みのExcel' : '読めていない')], ['更新', esc(dt(U.src.kosu && U.src.kosu.at))], ['対象月', k && k.ym ? ymLabel(k.ym) : '—'], ['状態', esc(k ? (k.fixedDate ? '確定' : '見込み') : '—')]]) +
+    card(TEAM.teigaku, [['元', '定額契約の一覧（マスタ）'], ['契約', U.teigaku.length + '件'], ['定期案件', U.teiki.length + '件（広報Tの確認用）']]) +
+    '</div><p class="note" style="margin-top:14px">データは毎朝7時に小松さんのPCから更新されます。PCからの最後の更新：' + esc(dt(U.gen)) + '</p>';
+};
+function download(name, text) { var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + text], { type: 'text/csv' })); a.download = name; a.click(); }
+
+/* ---------- 操作 ---------- */
+$('month').onchange = render;
+Array.prototype.forEach.call($('basis').children, function (b) { b.onclick = function () { U.basis = b.dataset.v; Array.prototype.forEach.call($('basis').children, function (x) { x.classList.toggle('on', x === b); }); render(); }; });
+$('x3').onclick = function () { U.x3 = !U.x3; this.classList.toggle('on', U.x3); render(); };
+
+/* ---------- 開く ---------- */
+async function openWith(enc, password, keep) {
+  var B = await decryptBundle(enc, password);
+  try { if (keep) localStorage.setItem('uriage-pw', password); else localStorage.removeItem('uriage-pw'); } catch (e) {}
+  $('login').hidden = true; $('loading').hidden = false; $('loading').textContent = '計算しています…';
+  setTimeout(function () { try { initAll(B); } catch (e) { console.error(e); $('loading').textContent = e.message; } }, 0);
+}
+async function start() {
+  var enc;
+  try { var res = await fetch('uriage.enc.json?t=' + Date.now(), { cache: 'no-store' }); if (!res.ok) throw new Error(res.status); enc = await res.json(); }
+  catch (e) { $('loading').textContent = 'データ（uriage.enc.json）が見つかりません。PCの更新で売上統合の設定がされているか確認してください。'; return; }
+  var saved = null; try { saved = localStorage.getItem('uriage-pw'); } catch (e) {}
+  if (saved) { try { await openWith(enc, saved, true); return; } catch (e) { try { localStorage.removeItem('uriage-pw'); } catch (x) {} } }
+  $('loading').hidden = true; $('login').hidden = false; $('pw').focus();
+  var go = async function () {
+    $('pwErr').textContent = ''; $('pwBtn').disabled = true;
+    try { await openWith(enc, $('pw').value, $('keep').checked); }
+    catch (e) { $('pwErr').textContent = e.message === 'password' ? 'パスワードが違います' : '読み込めませんでした：' + e.message; }
+    $('pwBtn').disabled = false;
+  };
+  $('pwBtn').onclick = go; $('pw').onkeydown = function (e) { if (e.key === 'Enter') go(); };
+}
+start();
+</script>
+</body>
+</html>
