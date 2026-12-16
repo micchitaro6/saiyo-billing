@@ -780,13 +780,19 @@ function initAll(B) {
     saiyo: { at: S.importedAt },
     koho: F['売上統合/広報T_見積管理表.csv'] ? { at: new Date(F['売上統合/広報T_見積管理表.csv'].mtime) } : null,
     teigaku: fileOf('マスタ/売上統合/定額契約.csv') ? { at: new Date(fileOf('マスタ/売上統合/定額契約.csv').mtime) } : null,
-    kosu: F['売上統合/工数_請求額.csv'] ? { at: new Date(F['売上統合/工数_請求額.csv'].mtime), name: F['売上統合/工数_請求額.csv'].name || '' } : null
   };
   U.koho = parseKoho(get('売上統合/広報T_見積管理表.csv'));
   // 見積内訳明細（見積書の「└」の行）：No.ごとの内訳の合計
   U.naiyaku = {};
   csvRows(get('売上統合/広報T_見積内訳明細.csv')).forEach(function (r) { var no = String(r[1] || '').trim(); if (!/^\d+$/.test(no)) return; var o = U.naiyaku[no] = U.naiyaku[no] || { n: 0, sum: 0 }; o.n++; o.sum += num(r[4]); });
-  U.kosu = parseKosu(get('売上統合/工数_請求額.csv'), get('売上統合/工数_入力.csv'));
+  // 工数見込みのExcel（月ごとに1ファイル）。対象月ごとに使い分ける
+  U.kosuAll = [];
+  Object.keys(F).forEach(function (p) {
+    var m = p.match(/^売上統合\/工数\/(.+)\/請求額\.csv$/); if (!m) return;
+    var d = parseKosu(F[p].text, get('売上統合/工数/' + m[1] + '/入力.csv'));
+    if (d) U.kosuAll.push({ name: F[p].name || m[1], at: new Date(F[p].mtime), d: d });
+  });
+  if (F['売上統合/工数_請求額.csv'] && !U.kosuAll.length) U.kosuAll.push({ name: F['売上統合/工数_請求額.csv'].name || '工数見込みのExcel', at: new Date(F['売上統合/工数_請求額.csv'].mtime), d: parseKosu(get('売上統合/工数_請求額.csv'), get('売上統合/工数_入力.csv')) });
   // 月の選択肢：新料金の開始月〜今月の翌月
   var now = new Date(), months = [], m = ymOf(S.autoStart), last = addYm(ymOf(now), 1);
   while (m <= last) { months.push(m); m = addYm(m, 1); }
@@ -904,9 +910,11 @@ function compute(ym) {
     });
   }
 
-  // 工数
-  if (!U.kosu) ck('kosu', '工数見込みのExcelが読めていない', '', '', { target: '工数見込みのExcel', detail: '「01_企画T_医師T_工数入力用ファイル」にExcelがあるか確認' });
-  else if (U.kosu.ym !== ym) ck('kosu', '工数見込みのExcelが別の月の分', '', '', { target: '工数見込みのExcel', detail: 'Excelの対象月は ' + (U.kosu.ym ? ymLabel(U.kosu.ym) : '空欄') + '。この月の工数は入っていません' });
+  // 工数（その月が対象月のExcelを使う。同じ月が2つあれば、新しく保存されたほう）
+  var kc = U.kosuAll.filter(function (x) { return x.d.ym === ym; }).sort(function (a, b) { return b.at - a.at; });
+  U.kosu = kc.length ? kc[0].d : null; U.kosuSrc = kc[0] || null;
+  if (kc.length > 1) ck('kosu', '同じ月の工数見込みのExcelが2つ以上ある：1つにまとめる', '', '小松さん', { target: kc.map(function (x) { return x.name; }).join('／'), detail: '新しく保存された「' + kc[0].name + '」を使っています' });
+  if (!U.kosu) ck('kosu', 'この月の工数見込みのExcelがない：「01_企画T_医師T_工数入力用ファイル」に、対象月がこの月のExcelを置く', '', '小松さん', { target: '工数見込みのExcel', detail: '読めたExcel：' + (U.kosuAll.map(function (x) { return x.name + '（' + (x.d.ym ? ymLabel(x.d.ym) : '対象月が空欄') + '）'; }).join('、') || 'なし') });
   else {
     U.kosu.rows.forEach(function (r) {
       if (!r.tot || r.corp === '社内（請求なし）') return;
@@ -957,7 +965,7 @@ function render() {
   $('totBar').innerHTML = TEAMS.map(function (t) { return byTeam[t.k].amt > 0 ? '<span style="width:' + (byTeam[t.k].amt / tot * 100) + '%;background:' + t.c + '" title="' + t.n + '"></span>' : ''; }).join('');
   var chips = [];
   chips.push(U.saiyoClosed ? '<span class="chip ok">採用T：締め済み（記録から）</span>' : '<span class="chip">採用T：未確定（自動計算）</span>');
-  if (U.kosu && U.kosu.ym === ym) chips.push('<span class="chip' + (U.kosu.fixedDate ? ' ok' : '') + '">工数：' + esc(U.kosu.fixedDate ? '確定' : '見込み') + '</span>');
+  if (U.kosu) chips.push('<span class="chip' + (U.kosu.fixedDate ? ' ok' : '') + '">工数：' + esc(U.kosu.fixedDate ? '確定' : '見込み') + '</span>');
   chips.push(U.R.checks.length ? '<span class="chip warn">要確認 ' + U.R.checks.length + '件</span>' : '<span class="chip ok">要確認 0件</span>');
   $('totChips').innerHTML = chips.join('');
   $('teams').innerHTML = TEAMS.map(function (t) {
@@ -1060,7 +1068,7 @@ VIEWS.src = function () {
   $('view').innerHTML = '<div class="srcs">' +
     card(TEAM.saiyo, [['元', 'kintone（請求管理アプリと同じデータ）'], ['取り込み', esc(dt(S.importedAt))], ['この月', U.saiyoClosed ? '締め済み（記録）' : '未確定（自動計算）']]) +
     card(TEAM.koho, [['元', '見積管理表（見積管理表_最新）'], ['更新', esc(dt(U.src.koho && U.src.koho.at))], ['行数', kh && kh.rows ? kh.rows.length + '行' : '読めていない']]) +
-    card(TEAM.kosu, [['元', esc(U.src.kosu ? U.src.kosu.name || '工数見込みのExcel' : '読めていない')], ['更新', esc(dt(U.src.kosu && U.src.kosu.at))], ['対象月', k && k.ym ? ymLabel(k.ym) : '—'], ['状態', esc(k ? (k.fixedDate ? '確定' : '見込み') : '—')]]) +
+    card(TEAM.kosu, [['この月', esc(U.kosuSrc ? U.kosuSrc.name : 'この月のExcelがない')], ['更新', esc(dt(U.kosuSrc && U.kosuSrc.at))], ['読めた数', U.kosuAll.length + 'ファイル'], ['対象月', k && k.ym ? ymLabel(k.ym) : '—'], ['状態', esc(k ? (k.fixedDate ? '確定' : '見込み') : '—')]]) +
     card(TEAM.teigaku, [['元', '定額契約の一覧（マスタ）'], ['更新', esc(dt(U.src.teigaku && U.src.teigaku.at))], ['契約', U.teigaku.length + '件'], ['定期案件', U.teiki.length + '件（広報Tの確認用）']]) +
     '</div><p class="note" style="margin-top:14px">データは毎朝7時に小松さんのPCから更新されます。PCからの最後の更新：' + esc(dt(U.gen)) + '</p>';
 };
