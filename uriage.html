@@ -182,7 +182,7 @@ tr.total td{font-weight:700;background:#0f1729}
   </section>
   <nav class="tabs" id="tabs"></nav>
   <section id="view"></section>
-  <div class="foot">金額はすべて税抜。採用Tは請求管理アプリと同じ計算（締めた月は締めの記録）。広報Tは見積管理表の「請求予定月＝この月・納品状況〇」の行。工数は工数見込みのExcel。定額は定額契約の一覧。</div>
+  <div class="foot">金額はすべて税抜。採用Tは請求管理アプリと同じ計算（締めた月は締めの記録）。広報Tは見積管理表の「請求予定月＝この月・納品状況〇」の行の見積金額（税抜）（納品済み抽出と同じ）。工数は工数見込みのExcel。定額は定額契約の一覧。</div>
 </main>
 </div>
 <script>
@@ -783,6 +783,9 @@ function initAll(B) {
     kosu: F['売上統合/工数_請求額.csv'] ? { at: new Date(F['売上統合/工数_請求額.csv'].mtime), name: F['売上統合/工数_請求額.csv'].name || '' } : null
   };
   U.koho = parseKoho(get('売上統合/広報T_見積管理表.csv'));
+  // 見積内訳明細（見積書の「└」の行）：No.ごとの内訳の合計
+  U.naiyaku = {};
+  csvRows(get('売上統合/広報T_見積内訳明細.csv')).forEach(function (r) { var no = String(r[1] || '').trim(); if (!/^\d+$/.test(no)) return; var o = U.naiyaku[no] = U.naiyaku[no] || { n: 0, sum: 0 }; o.n++; o.sum += num(r[4]); });
   U.kosu = parseKosu(get('売上統合/工数_請求額.csv'), get('売上統合/工数_入力.csv'));
   // 月の選択肢：新料金の開始月〜今月の翌月
   var now = new Date(), months = [], m = ymOf(S.autoStart), last = addYm(ymOf(now), 1);
@@ -811,9 +814,9 @@ function parseKoho(text) {
     var r = v[k], g = function (c) { return c >= 0 ? String(r[c] === undefined ? '' : r[c]).trim() : ''; };
     if (!g(C.corp) || g(C.corp) === '法人名') continue;
     var a2 = g(C.amt2);
-    rows.push({ row: r[0], no: r[1], corpName: g(C.corp), kubun: g(C.kubun), name: g(C.name).replace(/^[\s　]+/, ''), by: g(C.by), ym: ymFromCell(g(C.ym)), ymRaw: g(C.ym), start: ymFromCell(g(C.start)),
+    rows.push({ row: r[0], no: String(r[1] || '').trim(), corpName: g(C.corp), kubun: g(C.kubun), name: g(C.name).replace(/^[\s　]+/, ''), by: g(C.by), ym: ymFromCell(g(C.ym)), ymRaw: g(C.ym), start: ymFromCell(g(C.start)),
       sent: g(C.sent), done: g(C.done), hours: num(g(C.hours)), jinken: num(g(C.jinken)), gaichu: num(g(C.gaichu)),
-      amount: a2 !== '' ? num(a2) : num(g(C.amt)) + num(g(C.other)), amtBlank: g(C.amt) === '' && a2 === '' });
+      amount: num(g(C.amt)), amtBlank: g(C.amt) === '' });   // 売上＝T列「見積金額（税抜）」（その他請求はT列に含まれる。納品済み抽出と同じ）
   }
   return { rows: rows };
 }
@@ -851,7 +854,7 @@ function compute(ym) {
     items.push(Object.assign({ team: team, corpName: corpName, corp: corp || '（法人が未設定）', mapped: !!corp, label: label, amount: amount, x3add: 0 }, extra || {}));
   };
   var ck = function (team, what, detail, who, f) { checks.push(Object.assign({ team: team, what: what, detail: detail || '', who: who || '' }, f || {})); };
-  var kf = function (r) { return { row: r.row, corp: r.corpName, name: r.name, ym: r.ym ? ymLabel(r.ym) : '空欄', done: r.done || '空欄', amount: yen(r.amount) }; };
+  var kf = function (r, amt) { return { row: r.no || r.row, corp: r.corpName, name: r.name, ym: r.ym ? ymLabel(r.ym) : '空欄', done: r.done || '空欄', amount: amt || yen(r.amount) }; };
 
   // 採用T
   var R = monthResult(mDate);
@@ -871,16 +874,20 @@ function compute(ym) {
     var prev = addYm(ym, -1), monthOver = ymOf(new Date()) > ym;   // この月の分は、月が終わってから確認する（月の途中は納品前の案件が多いため）
     U.koho.rows.forEach(function (r) {
       var done = r.done === '〇' || r.done === '○';
-      if (r.ym === ym && done) {
+      // 売上は見積管理表の行（No.）の見積金額だけ（納品済み抽出と同じ）。見積内訳明細（見積書の「└」の行）は見積書の表示用で、売上には入らない
+      var nk = U.naiyaku[r.no], amt = r.amount, kfa = function () { return kf(r); };
+      if (r.ym === ym && done && amt) {
         var x3add = X3.indexOf(mapCorp(r.corpName)) >= 0 ? r.jinken * 2 : 0;
-        add('koho', r.corpName, r.name, r.amount, { by: r.by, hours: r.hours, jinken: r.jinken, x3add: x3add, src: '見積管理表 ' + r.row + '行目' });
-        if (!mapCorp(r.corpName)) ck('koho', '法人名を対応表に足す（またはマスタの法人名に直す）', '', r.by, kf(r));
-        if (r.hours === 0) ck('koho', '工数が0hの見積：工数を入れる（本当に0hなら問題なし）', '', r.by, kf(r));
-        if (r.sent !== '〇' && r.sent !== '○') ck('koho', '見積書送付が〇でないのに納品済み：見積書の送付を確認する', '', r.by, kf(r));
+        add('koho', r.corpName, r.name, amt, { by: r.by, hours: r.hours, jinken: r.jinken, x3add: x3add, src: '見積管理表 No.' + r.no });
+        if (!mapCorp(r.corpName)) ck('koho', '法人名を対応表に足す（またはマスタの法人名に直す）', '', r.by, kfa());
+        if (r.hours === 0) ck('koho', '工数が0hの見積：工数を入れる（本当に0hなら問題なし）', '', r.by, kfa());
+        if (r.sent !== '〇' && r.sent !== '○') ck('koho', '見積書送付が〇でないのに納品済み：見積書の送付を確認する', '', r.by, kfa());
       }
-      if (r.ym === ym && !r.amount) ck('koho', '見積金額が0円・空欄：見積金額を入れる', '', r.by, kf(r));
-      if (done && !r.ym) ck('koho', '納品済みなのに請求予定月が空欄：請求予定月を入れる', '', r.by, kf(r));
-      if ((r.ym === prev || (r.ym === ym && monthOver)) && !done) ck('koho', (r.ym === ym ? 'この月' : '前月') + 'の請求予定なのに納品状況が〇でない：納品していれば〇に、延びたなら請求予定月を直す', '', r.by, kf(r));
+      if (r.ym === ym && !amt && nk && nk.sum > 0) ck('koho', '見積金額が0円なのに└の内訳に金額がある：この行の見積金額に入れる（このままだと売上に入らない）', '', r.by, kf(r, '0（内訳 ' + yen(nk.sum) + '）'));
+      else if (r.ym === ym && !amt) ck('koho', '見積金額が0円：金額を入れる', '', r.by, kf(r));
+      if (r.ym === ym && r.amount && nk && nk.sum > 0 && Math.abs(nk.sum - r.amount) >= 1) ck('koho', '見積金額と└の内訳の合計が違う：見積書と見積管理表の金額を合わせる', '', r.by, kf(r, yen(r.amount) + '（内訳 ' + yen(nk.sum) + '）'));
+      if (amt && done && !r.ym) ck('koho', '納品済みなのに請求予定月が空欄：請求予定月を入れる', '', r.by, kfa());
+      if (amt && (r.ym === prev || (r.ym === ym && monthOver)) && !done) ck('koho', (r.ym === ym ? 'この月' : '前月') + 'の請求予定なのに納品状況が〇でない：納品していれば〇に、延びたなら請求予定月を直す', '', r.by, kfa());
     });
     U.teiki.forEach(function (t) {
       var c = t['法人名（見積管理表の表記）'], kw = t['案件名に含まれる言葉'], st = t['開始月'], en = t['終了月'];
@@ -1014,7 +1021,7 @@ VIEWS.items = function (items) {
 var CK_TEAMS = [{ k: 'saiyo', n: '採用T', h: '入力漏れ・ステータスの遅れ' }, { k: 'koho', n: '広報T', h: '請求月のずれ・見積の中身の漏れ' }, { k: 'kosu', n: '企画T・医師採用', h: '入力漏れ・見込みの直し忘れ' }, { k: 'common', n: '定額・共通', h: '会計の設定など' }];
 var CK_COLS = {
   saiyo: [['レコード番号', 'id'], ['施設', 'facility'], ['職種・資格グループ', 'job'], ['入職日', 'start'], ['ステータス', 'status'], ['担当（作成者）', 'who']],
-  koho: [['見積管理表の行', 'row', 'n'], ['法人名', 'corp'], ['案件名', 'name'], ['請求予定月', 'ym'], ['納品状況', 'done'], ['金額（円）', 'amount', 'n'], ['担当（作成者）', 'who']],
+  koho: [['No.', 'row', 'n'], ['法人名', 'corp'], ['案件名', 'name'], ['請求予定月', 'ym'], ['納品状況', 'done'], ['金額（円）', 'amount', 'n'], ['担当（作成者）', 'who']],
   kosu: [['対象', 'target'], ['内容', 'detail'], ['担当', 'who']],
   common: [['法人', 'corp'], ['内容', 'detail'], ['担当', 'who']]
 };
