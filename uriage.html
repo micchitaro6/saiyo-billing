@@ -97,6 +97,23 @@ tfoot td{position:sticky;bottom:0;background:#0f1729;font-weight:700;border-top:
 td.wrap{white-space:normal;min-width:260px}
 .tag{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;border:1px solid var(--line)}
 .muted{color:var(--dim)}
+/* 絞り込み（請求管理アプリと同じ） */
+th .fb{margin-left:6px;border:1px solid var(--line2);background:rgba(255,255,255,.04);border-radius:5px;padding:0 5px;font-size:9px;line-height:16px;color:var(--sub);cursor:pointer;vertical-align:middle}
+th .fb.on{background:linear-gradient(135deg,var(--acc1),var(--acc2));border-color:transparent;color:#071021}
+.fpop{z-index:60;background:#111a30;border:1px solid var(--line2);border-radius:12px;box-shadow:0 14px 40px rgba(0,0,0,.5);width:280px;padding:12px;font-size:12.5px}
+.fpop input[type=search]{width:100%;background:var(--bg2);border:1px solid var(--line2);border-radius:8px;padding:6px 10px;margin-bottom:6px}
+.fpop .fl{max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin:6px 0}
+.fpop label{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:2px 0;cursor:pointer}
+.fpop .row{display:flex;gap:6px;justify-content:flex-end}
+.fpop .row button{background:rgba(255,255,255,.05);border:1px solid var(--line2);border-radius:8px;padding:4px 12px;cursor:pointer}
+.fpop .row button.primary{background:linear-gradient(135deg,var(--acc1),var(--acc2));color:#071021;border:0;font-weight:700}
+.fpop .lnk{background:none;border:none;color:var(--acc1);padding:2px 4px;cursor:pointer}
+.meta{color:var(--dim);font-size:11px}
+.badge{display:inline-block;padding:2px 10px;border-radius:999px;font-size:11.5px;background:rgba(251,191,36,.1);color:var(--warn);border:1px solid rgba(251,191,36,.3);white-space:nowrap}
+tr.total td{font-weight:700;background:#0f1729}
+#tbl td{white-space:normal;min-width:7em;max-width:340px;vertical-align:top}
+.twrap td+td,.twrap th+th{border-left:1px solid var(--line)}
+#tbl td:last-child{max-width:none}
 /* checks */
 .ckgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px}
 @media(max-width:900px){.ckgrid{grid-template-columns:repeat(2,1fr)}}
@@ -589,8 +606,97 @@ function rawFromBundle(B) {
   return { fac: parseCSV(F['マスタ/マスタ_施設.csv'].text), job: parseCSV(F['マスタ/マスタ_職種.csv'].text), grp: parseCSV(F['マスタ/マスタ_資格グループ.csv'].text), price: parseCSV(F['マスタ/マスタ_単価.csv'].text),
     cand: table_(F['データ/応募入職.csv'].text), slot: table_(F['データ/募集枠.csv'].text), settings: settings, closed: closed, files: F, hist: hist, dec: dec, generatedAt: B.generatedAt };
 }
+function table(target, cols, rows, opts) {
+  opts = opts || {};
+  S.filters = S.filters || {};
+  var fkey = S.tab + ':' + target.id;
+  var F = S.filters[fkey] = S.filters[fkey] || { cols: {}, q: '' };
+  var names = cols.map(function (c) { return strip(c[0]); });
+  var txt = rows.map(function (r) { return cols.map(function (c) { return strip(c[1](r)); }); });
+  function pass(i, skip) {
+    for (var j = 0; j < cols.length; j++) { if (j === skip) continue; var f = F.cols[names[j]]; if (f && f.indexOf(txt[i][j]) < 0) return false; }
+    if (F.q && txt[i].join(' ').indexOf(F.q) < 0) return false;
+    return true;
+  }
+  var vi = []; rows.forEach(function (_, i) { if (pass(i, -1)) vi.push(i); });
+  var view = vi.map(function (i) { return rows[i]; });
+  var html = '<table><thead><tr>' + cols.map(function (c, j) { return '<th class="' + (c[2] || '') + '">' + c[0] + '<button class="fb' + (F.cols[names[j]] ? ' on' : '') + '" data-j="' + j + '" title="フィルター">▼</button></th>'; }).join('') + '</tr></thead><tbody>';
+  vi.forEach(function (i) {
+    var r = rows[i], cls = (opts.onRow ? 'link ' : '') + (opts.rowClass ? opts.rowClass(r) : '');
+    html += '<tr class="' + cls + '" data-i="' + i + '">' + cols.map(function (c) { var v = c[1](r); return '<td class="' + (c[2] || '') + '">' + (c[3] ? v : esc(v)) + '</td>'; }).join('') + '</tr>';
+  });
+  if (!vi.length) html += '<tr><td colspan="' + cols.length + '" style="color:var(--sub)">' + (rows.length ? 'フィルターに合う行がありません' : '該当なし') + '</td></tr>';
+  var tots = opts.total ? opts.total(view) : null;
+  if (tots && !Array.isArray(tots[0])) tots = [tots];
+  (tots || []).forEach(function (t) { html += '<tr class="total">' + cols.map(function (c, i) { var v = t[i]; return '<td class="' + (c[2] || '') + '">' + esc(v === undefined ? '' : v) + '</td>'; }).join('') + '</tr>'; });
+  html += '</tbody></table>';
+  target.innerHTML = html;
+  var redraw = function () { table(target, cols, rows, opts); };
+  target._redraw = redraw; target._F = F;
+  if (opts.onRow) Array.prototype.forEach.call(target.querySelectorAll('tbody tr.link'), function (tr) { tr.onclick = function () { opts.onRow(rows[+tr.dataset.i]); }; });
+  Array.prototype.forEach.call(target.querySelectorAll('th .fb'), function (b) {
+    b.onclick = function (e) {
+      e.stopPropagation();
+      var j = +b.dataset.j, vals = {};
+      rows.forEach(function (_, i) { if (pass(i, j)) vals[txt[i][j]] = (vals[txt[i][j]] || 0) + 1; });
+      var cur = F.cols[names[j]];
+      if (cur) cur.forEach(function (v) { if (!(v in vals)) vals[v] = 0; });
+      var list = Object.keys(vals).sort(function (x, y) { if (x === '') return 1; if (y === '') return -1; var nx = Number(x.replace(/,/g, '')), ny = Number(y.replace(/,/g, '')); if (!isNaN(nx) && !isNaN(ny)) return nx - ny; return x.localeCompare(y, 'ja', { numeric: true }); });
+      filterPopup(b, names[j], list, vals, cur, function (sel) { if (sel) F.cols[names[j]] = sel; else delete F.cols[names[j]]; redraw(); });
+    };
+  });
+  if (target.id === 'tbl' && $('fstat')) {
+    var n = Object.keys(F.cols).length + (F.q ? 1 : 0);
+    $('fstat').textContent = n ? '表示 ' + view.length + ' / ' + rows.length + ' 行（フィルター ' + n + '件）' : '全 ' + rows.length + ' 行';
+    $('fclear').hidden = !n;
+  }
+  target._csv = function () {
+    var lines = [names].concat(view.map(function (r) { return cols.map(function (c) { var v = c[4] ? c[4](r) : c[1](r); return strip(v); }); }));
+    (tots || []).forEach(function (t) { lines.push(t.map(function (v) { return v === undefined ? '' : v; })); });
+    return lines.map(function (l) { return l.map(function (v) { v = String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(','); }).join('\r\n');
+  };
+}
+function filterPopup(btn, name, list, counts, cur, done) {
+  closePopup();
+  var pop = document.createElement('div'); pop.className = 'fpop'; pop.id = 'fpop';
+  var on = {}; list.forEach(function (v) { on[v] = !cur || cur.indexOf(v) >= 0; });
+  pop.innerHTML = '<div style="font-weight:bold;margin-bottom:6px">' + esc(name) + '</div><input type="search" placeholder="値を検索"><div><button class="lnk" data-a="all">すべて選択</button><button class="lnk" data-a="none">すべて解除</button></div><div class="fl"></div><div class="row"><button data-a="clear">クリア</button><button class="primary" data-a="ok">OK</button></div>';
+  (btn.closest('dialog') || document.body).appendChild(pop);   // ダイアログの中でも前面に出す
+  var r = btn.getBoundingClientRect();
+  pop.style.position = 'fixed';
+  pop.style.top = Math.min(r.bottom + 4, window.innerHeight - 380) + 'px';
+  pop.style.left = Math.max(8, Math.min(r.left - 120, document.documentElement.clientWidth - 290)) + 'px';
+  var q = pop.querySelector('input'), fl = pop.querySelector('.fl');
+  function shown() { var k = q.value; return list.filter(function (v) { return !k || v.indexOf(k) >= 0; }); }
+  function draw() {
+    fl.innerHTML = shown().map(function (v, i) { return '<label><input type="checkbox" data-v="' + esc(v) + '"' + (on[v] ? ' checked' : '') + '> ' + (v === '' ? '（空欄）' : esc(v)) + ' <span class="meta">' + counts[v] + '</span></label>'; }).join('') || '<div class="meta">該当なし</div>';
+    Array.prototype.forEach.call(fl.querySelectorAll('input'), function (c) { c.onchange = function () { on[c.dataset.v] = c.checked; }; });
+  }
+  draw(); q.oninput = draw; q.focus();
+  pop.onclick = function (e) {
+    e.stopPropagation();
+    var a = e.target.dataset && e.target.dataset.a; if (!a) return;
+    if (a === 'all' || a === 'none') { shown().forEach(function (v) { on[v] = a === 'all'; }); draw(); }
+    if (a === 'clear') { closePopup(); done(null); }
+    if (a === 'ok') {
+      // 検索で絞っているときは、表示中の値だけを選ぶ（Excelと同じ）
+      var keys = q.value ? shown() : list;
+      var sel = keys.filter(function (v) { return on[v]; });
+      closePopup();
+      done(sel.length === list.length && !q.value ? null : sel);
+    }
+  };
+}
+function closePopup() { var p = $('fpop'); if (p) p.remove(); }
+function download(name, text) {
+  var blob = new Blob(['﻿' + text], { type: 'text/csv' });
+  var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+}
 var CLOSED_HEADER = ['対象月', '種類', 'レコード番号', '施設', '法人', '請求先', '区分', '資格グループ／成功報酬の区分', '役職／職種', '枠数／常勤換算', '金額（円）', '締めた日時'];
 var ALIAS = { '必要人数（常勤換算）': '必要人数', 'オーダー人数（常勤換算）': '必要人数', 'オーダー人数': '必要人数', '募集終了日（充足・中止）': '募集終了日', '$id': 'レコード番号', 'レコード番号（自動）': 'レコード番号' };
+var strip = function (v) { return String(v === null || v === undefined ? '' : v).replace(/<br>/g, ' ').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').trim(); };
+document.addEventListener('click', function (e) { var p = $('fpop'); if (p && !p.contains(e.target)) closePopup(); });
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closePopup(); });
 </script>
 <script>
 /* ===== 売上統合 ===== */
@@ -611,6 +717,7 @@ var man = function (n) { return (Math.round((n || 0) / 1000) / 10).toLocaleStrin
 var ymOf = function (d) { return d ? d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) : ''; };
 var ymLabel = function (ym) { var a = ym.split('-'); return a[0] + '年' + (+a[1]) + '月'; };
 var num = function (v) { if (v === null || v === undefined || v === '') return 0; var n = Number(String(v).replace(/[¥,\s円]/g, '')); return isNaN(n) ? 0 : n; };
+var fmtD = function (d) { return d ? d.getFullYear() + '/' + (d.getMonth() + 1) + '/' + d.getDate() : ''; };
 var dt = function (d) { return d ? d.toLocaleString('ja-JP', { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'; };
 /* Excelの日付（通し番号）や「2026年12月」「2026/12/」を、年月（2026-12）にする */
 function ymFromCell(v) {
@@ -662,7 +769,8 @@ function initAll(B) {
   });
   buildHistory_(raw);
   // マスタ
-  var F = raw.files, get = function (p) { return F[p] ? F[p].text : ''; };
+  var F = raw.files, get = function (p) { var f = F[p] || F[p.replace('マスタ/売上統合/', 'マスタ/')]; return f ? f.text : ''; };   // 「売上統合」フォルダに入っていなくても、「マスタ」の直下にあれば読む
+  var fileOf = function (p) { return F[p] || F[p.replace('マスタ/売上統合/', 'マスタ/')]; };
   U.gen = B.generatedAt ? new Date(B.generatedAt) : null;
   U.corp = {}; objs(get('マスタ/売上統合/法人一覧.csv')).forEach(function (r) { if (r['法人']) U.corp[r['法人']] = { kubun: r['区分'], group: r['グループ'], kaikei: r['会計'] }; });
   U.alias = {}; objs(get('マスタ/売上統合/名称対応表.csv')).forEach(function (r) { if (r['元の名称'] && r['法人']) U.alias[r['元の名称']] = r['法人']; });
@@ -671,6 +779,7 @@ function initAll(B) {
   U.src = {
     saiyo: { at: S.importedAt },
     koho: F['売上統合/広報T_見積管理表.csv'] ? { at: new Date(F['売上統合/広報T_見積管理表.csv'].mtime) } : null,
+    teigaku: fileOf('マスタ/売上統合/定額契約.csv') ? { at: new Date(fileOf('マスタ/売上統合/定額契約.csv').mtime) } : null,
     kosu: F['売上統合/工数_請求額.csv'] ? { at: new Date(F['売上統合/工数_請求額.csv'].mtime), name: F['売上統合/工数_請求額.csv'].name || '' } : null
   };
   U.koho = parseKoho(get('売上統合/広報T_見積管理表.csv'));
@@ -741,7 +850,8 @@ function compute(ym) {
     var corp = mapCorp(corpName);
     items.push(Object.assign({ team: team, corpName: corpName, corp: corp || '（法人が未設定）', mapped: !!corp, label: label, amount: amount, x3add: 0 }, extra || {}));
   };
-  var ck = function (team, what, detail, who) { checks.push({ team: team, what: what, detail: detail || '', who: who || '' }); };
+  var ck = function (team, what, detail, who, f) { checks.push(Object.assign({ team: team, what: what, detail: detail || '', who: who || '' }, f || {})); };
+  var kf = function (r) { return { row: r.row, corp: r.corpName, name: r.name, ym: r.ym ? ymLabel(r.ym) : '空欄', done: r.done || '空欄', amount: yen(r.amount) }; };
 
   // 採用T
   var R = monthResult(mDate);
@@ -751,12 +861,12 @@ function compute(ym) {
     if (x.successFee) add('saiyo', k, '成功報酬（' + x.heads + '人）', x.successFee, { kind: '成功報酬' });
   });
   U.saiyoClosed = R.closed;
-  R.checks.forEach(function (c) { ck('saiyo', c.reason, c.id + '　' + (c.facility || '') + '　' + (c.job || ''), c.owner); });
-  if (S.importedAt && (new Date() - S.importedAt) > 36 * 3600e3) ck('saiyo', 'kintoneのデータが古い', '最後の取り込み：' + dt(S.importedAt) + '（小迫さんのGASが動いているか確認）');
+  R.checks.forEach(function (c) { ck('saiyo', c.reason, '', c.owner, { id: c.id, facility: c.facility, job: c.job, start: c.start ? fmtD(c.start) : '', status: c.status || c.result || '' }); });
+  if (S.importedAt && (new Date() - S.importedAt) > 36 * 3600e3) ck('saiyo', 'kintoneのデータが古い（小迫さんのGASが動いているか確認）', '', '', { id: '—', facility: '最後の取り込み：' + dt(S.importedAt) });
 
   // 広報T
-  if (!U.koho) ck('koho', '見積管理表が読めていない', 'PCの同期フォルダに見積管理表があるか、更新の記録を確認');
-  else if (U.koho.error) ck('koho', '見積管理表が読めていない', U.koho.error);
+  if (!U.koho) ck('koho', '見積管理表が読めていない', '', '', { name: 'PCの同期フォルダに見積管理表があるか、更新の記録を確認' });
+  else if (U.koho.error) ck('koho', '見積管理表が読めていない', '', '', { name: U.koho.error });
   else {
     var prev = addYm(ym, -1), monthOver = ymOf(new Date()) > ym;   // この月の分は、月が終わってから確認する（月の途中は納品前の案件が多いため）
     U.koho.rows.forEach(function (r) {
@@ -764,37 +874,37 @@ function compute(ym) {
       if (r.ym === ym && done) {
         var x3add = X3.indexOf(mapCorp(r.corpName)) >= 0 ? r.jinken * 2 : 0;
         add('koho', r.corpName, r.name, r.amount, { by: r.by, hours: r.hours, jinken: r.jinken, x3add: x3add, src: '見積管理表 ' + r.row + '行目' });
-        if (!mapCorp(r.corpName)) ck('koho', '法人名が対応表にない', r.corpName + '　' + r.name, r.by);
-        if (r.hours === 0) ck('koho', '工数が0hの見積', r.corpName + '　' + r.name + '（' + yen(r.amount) + '円）', r.by);
-        if (r.sent !== '〇' && r.sent !== '○') ck('koho', '見積書送付が〇でないのに納品済み', r.corpName + '　' + r.name, r.by);
+        if (!mapCorp(r.corpName)) ck('koho', '法人名を対応表に足す（またはマスタの法人名に直す）', '', r.by, kf(r));
+        if (r.hours === 0) ck('koho', '工数が0hの見積：工数を入れる（本当に0hなら問題なし）', '', r.by, kf(r));
+        if (r.sent !== '〇' && r.sent !== '○') ck('koho', '見積書送付が〇でないのに納品済み：見積書の送付を確認する', '', r.by, kf(r));
       }
-      if (r.ym === ym && !r.amount) ck('koho', '見積金額が0円・空欄', r.corpName + '　' + r.name, r.by);
-      if (done && !r.ym) ck('koho', '納品済みなのに請求予定月が空欄', r.corpName + '　' + r.name + '（' + yen(r.amount) + '円）', r.by);
-      if ((r.ym === prev || (r.ym === ym && monthOver)) && !done) ck('koho', (r.ym === ym ? 'この月' : '前月') + 'の請求予定なのに納品状況が〇でない', r.corpName + '　' + r.name + '（' + yen(r.amount) + '円・納品状況「' + (r.done || '空欄') + '」）', r.by);
+      if (r.ym === ym && !r.amount) ck('koho', '見積金額が0円・空欄：見積金額を入れる', '', r.by, kf(r));
+      if (done && !r.ym) ck('koho', '納品済みなのに請求予定月が空欄：請求予定月を入れる', '', r.by, kf(r));
+      if ((r.ym === prev || (r.ym === ym && monthOver)) && !done) ck('koho', (r.ym === ym ? 'この月' : '前月') + 'の請求予定なのに納品状況が〇でない：納品していれば〇に、延びたなら請求予定月を直す', '', r.by, kf(r));
     });
     U.teiki.forEach(function (t) {
       var c = t['法人名（見積管理表の表記）'], kw = t['案件名に含まれる言葉'], st = t['開始月'], en = t['終了月'];
       if (!c || !kw || (st && ym < st) || (en && ym > en)) return;
       var has = U.koho.rows.some(function (r) { return r.corpName === c && r.name.indexOf(kw) >= 0 && r.ym === ym; });
-      if (!has) ck('koho', '定期案件の行がない（入力忘れの可能性）', c + '　' + kw + '（目安 ' + yen(num(t['月額の目安（税抜）'])) + '円）');
+      if (!has) ck('koho', '定期案件の行がない：今月分の行を足す（終わった案件なら定期案件の一覧に終了月を入れる）', '', '', { row: '—', corp: c, name: kw, ym: ymLabel(ym), done: '行なし', amount: '目安 ' + yen(num(t['月額の目安（税抜）'])) });
     });
   }
 
   // 工数
-  if (!U.kosu) ck('kosu', '工数見込みのExcelが読めていない', '「01_企画T_医師T_工数入力用ファイル」にExcelがあるか確認');
-  else if (U.kosu.ym !== ym) ck('kosu', '工数見込みのExcelが別の月の分', 'Excelの対象月は ' + (U.kosu.ym ? ymLabel(U.kosu.ym) : '空欄') + '。この月の工数は入っていません');
+  if (!U.kosu) ck('kosu', '工数見込みのExcelが読めていない', '', '', { target: '工数見込みのExcel', detail: '「01_企画T_医師T_工数入力用ファイル」にExcelがあるか確認' });
+  else if (U.kosu.ym !== ym) ck('kosu', '工数見込みのExcelが別の月の分', '', '', { target: '工数見込みのExcel', detail: 'Excelの対象月は ' + (U.kosu.ym ? ymLabel(U.kosu.ym) : '空欄') + '。この月の工数は入っていません' });
   else {
     U.kosu.rows.forEach(function (r) {
       if (!r.tot || r.corp === '社内（請求なし）') return;
       var corp = r.corp;
       items.push({ team: 'kosu', corpName: r.name, corp: U.corp[corp] ? corp : (mapCorp(corp) || mapCorp(r.name) || '（法人が未設定）'), mapped: !!(U.corp[corp] || mapCorp(corp) || mapCorp(r.name)), label: r.name + '（企画T ' + Math.round(r.kh * 10) / 10 + 'h／医師 ' + Math.round(r.dh * 10) / 10 + 'h）', amount: r.tot, x3add: 0, src: '工数見込みのExcel' });
     });
-    items.forEach(function (it) { if (it.team === 'kosu' && !it.mapped) ck('kosu', '請求先の法人が設定にない', it.corpName); });
+    items.forEach(function (it) { if (it.team === 'kosu' && !it.mapped) ck('kosu', '請求先の法人を設定に足す', '', '', { target: it.corpName, detail: yen(it.amount) + '円' }); });
     U.kosu.members.forEach(function (m) {
-      if (!m.total) ck('kosu', '見込みを入力していないメンバーがいる', m.name + '（' + m.team + '）', m.name);
-      else if (m.shotei && Math.abs(m.total - m.shotei) / m.shotei > 0.2) ck('kosu', '合計時間が所定の時間から20%以上ずれている', m.name + '：入力 ' + Math.round(m.total) + 'h／所定 ' + Math.round(m.shotei) + 'h', m.name);
+      if (!m.total) ck('kosu', '見込みを入力する', '', m.name, { target: m.name + '（' + m.team + '）', detail: '入力した合計 0h／所定 ' + Math.round(m.shotei) + 'h' });
+      else if (m.shotei && Math.abs(m.total - m.shotei) / m.shotei > 0.2) ck('kosu', '合計時間が所定の時間から20%以上ずれている：見直す', '', m.name, { target: m.name + '（' + m.team + '）', detail: '入力 ' + Math.round(m.total) + 'h／所定 ' + Math.round(m.shotei) + 'h' });
     });
-    if (!U.kosu.fixedDate) ck('kosu', '確定日が空欄（見込みのまま）', '翌月初めに実態とずれていれば直し、「工数見込み入力」の確定日を入れる');
+    if (!U.kosu.fixedDate) ck('kosu', '確定日を入れる（実態とずれていれば直してから）', '', '小松さん', { target: '工数見込みのExcel', detail: '確定日が空欄（見込みのまま）' });
   }
 
   // 定額
@@ -804,6 +914,9 @@ function compute(ym) {
     add('teigaku', t['法人'], t['内容'], num(t['月額（税抜）']), { src: '定額契約の一覧' });
   });
 
+  // マスタが読めていない
+  if (!Object.keys(U.corp).length) ck('common', '法人一覧.csv が読めていない：「マスタ」フォルダに置く', '', '小松さん', { corp: '—', detail: '法人一覧がないため、すべての売上が「法人が未設定」になります' });
+  if (!U.teigaku.length) ck('common', '定額契約.csv が読めていない：「マスタ」フォルダに置く', '', '小松さん', { corp: '—', detail: '定額契約の売上が入っていません' });
   // 3倍・会計
   items.forEach(function (it) {
     it.isX3 = X3.indexOf(it.corp) >= 0;
@@ -811,7 +924,7 @@ function compute(ym) {
     it.kaikei = kaikei(it.corp);
   });
   var seen = {};
-  items.forEach(function (it) { if (it.mapped && !it.kaikei && !seen[it.corp]) { seen[it.corp] = 1; ck('common', '法人の会計（財務・管理）が未設定', it.corp + '（法人一覧の「会計」を入れる。空欄の間は財務会計として数えています）'); } });
+  items.forEach(function (it) { if (it.mapped && !it.kaikei && !seen[it.corp]) { seen[it.corp] = 1; ck('common', '法人一覧の「会計」に財務会計か管理会計を入れる', '', '小松さん', { corp: it.corp, detail: '会計が空欄（空欄の間は財務会計として数えています）' }); } });
   return { ym: ym, items: items, checks: checks };
 }
 function val(it) { return it.amount + (U.x3 ? it.x3add : 0); }
@@ -839,11 +952,11 @@ function render() {
       '<div class="n"><span class="dot" style="background:' + t.c + '"></span>' + t.n + '</div><div class="v num">' + man(a) + '<small>万円</small></div><div class="m">' + t.d + '　' + byTeam[t.k].n + '件</div>' +
       (ckBy[t.k] ? '<span class="flag">要確認 ' + ckBy[t.k] + '</span>' : '') + '</div>';
   }).join('');
-  Array.prototype.forEach.call(document.querySelectorAll('.team'), function (el) { el.onclick = function () { U.tab = 'items'; U.teamFilter = el.dataset.t; render(); }; });
+  Array.prototype.forEach.call(document.querySelectorAll('.team'), function (el) { el.onclick = function () { U.tab = 'items'; (S.filters = S.filters || {})['items:tbl'] = { cols: { 'チーム': [TEAM[el.dataset.t].n] }, q: '' }; render(); }; });
   var n = U.R.checks.length;
   var tabs = [['corp', '法人別'], ['items', '明細'], ['checks', '要確認<span class="cnt' + (n ? '' : ' zero') + '">' + n + '</span>'], ['src', 'データの状態']];
   $('tabs').innerHTML = tabs.map(function (t) { return '<button data-t="' + t[0] + '" class="' + (U.tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>'; }).join('');
-  Array.prototype.forEach.call($('tabs').children, function (b) { b.onclick = function () { U.tab = b.dataset.t; if (U.tab !== 'items') U.teamFilter = ''; render(); }; });
+  Array.prototype.forEach.call($('tabs').children, function (b) { b.onclick = function () { U.tab = b.dataset.t; closePopup(); render(); }; });
   VIEWS[U.tab](items);
 }
 function groupBy(a, k) { var o = {}; a.forEach(function (x) { (o[x[k]] = o[x[k]] || []).push(x); }); return o; }
@@ -860,7 +973,7 @@ VIEWS.corp = function (items) {
   }).sort(function (a, b) { return b.tot - a.tot; });
   var max = rows.length ? rows[0].tot : 1;
   var bars = '<div class="panel" style="margin-bottom:16px">' + legend() + '<div class="cbars">' + rows.map(function (r) {
-    return '<div class="crow" data-c="' + esc(r.corp) + '"><div class="nm">' + esc(r.corp) + '<em>' + esc(r.kaikei === '管理会計' ? '管理のみ' : r.kaikei ? '' : '会計未設定') + '</em></div><div class="track">' +
+    return '<div class="crow" data-c="' + esc(r.corp) + '"><div class="nm">' + esc(r.corp) + '<em>' + esc(r.kaikei === '管理会計' ? '管理のみ' : r.kaikei ? '' : '財務か管理か未入力') + '</em></div><div class="track">' +
       TEAMS.map(function (t) { return r.t[t.k] ? '<span style="width:' + (r.t[t.k] / max * 100) + '%;background:' + t.c + '" title="' + t.n + '：' + yen(r.t[t.k]) + '円"></span>' : ''; }).join('') +
       '</div><div class="amt num">' + man(r.tot) + ' 万円</div></div>';
   }).join('') + (rows.length ? '' : '<div class="empty">この月の売上はまだありません</div>') + '</div></div>';
@@ -868,48 +981,64 @@ VIEWS.corp = function (items) {
   var sum = {}; TEAMS.forEach(function (t) { sum[t.k] = rows.reduce(function (a, r) { return a + r.t[t.k]; }, 0); });
   var table = '<div class="tools"><span class="note" style="margin:0">全社の請求額入力Excelには、管理会計・3倍なしの表示でCSVを保存して使います。</span><div class="grow"></div><button class="btn" id="csv">CSVで保存</button></div>' +
     '<div class="twrap"><table><thead><tr><th>法人</th><th>会計</th>' + cols + '<th class="n">合計</th></tr></thead><tbody>' +
-    rows.map(function (r) { return '<tr data-c="' + esc(r.corp) + '" style="cursor:pointer"><td>' + esc(r.corp) + (r.x3 && U.x3 ? ' <span class="tag">×3</span>' : '') + '</td><td class="muted">' + esc(r.kaikei || '未設定') + '</td>' + TEAMS.map(function (t) { return '<td class="n num">' + (r.t[t.k] ? yen(r.t[t.k]) : '<span class="muted">—</span>') + '</td>'; }).join('') + '<td class="n num"><b>' + yen(r.tot) + '</b></td></tr>'; }).join('') +
+    rows.map(function (r) { return '<tr data-c="' + esc(r.corp) + '" style="cursor:pointer"><td>' + esc(r.corp) + (r.x3 && U.x3 ? ' <span class="tag">×3</span>' : '') + '</td><td class="muted">' + esc(r.kaikei || '未入力') + '</td>' + TEAMS.map(function (t) { return '<td class="n num">' + (r.t[t.k] ? yen(r.t[t.k]) : '<span class="muted">—</span>') + '</td>'; }).join('') + '<td class="n num"><b>' + yen(r.tot) + '</b></td></tr>'; }).join('') +
     '</tbody><tfoot><tr><td>合計（' + rows.length + '法人）</td><td></td>' + TEAMS.map(function (t) { return '<td class="n num">' + yen(sum[t.k]) + '</td>'; }).join('') + '<td class="n num">' + yen(rows.reduce(function (a, r) { return a + r.tot; }, 0)) + '</td></tr></tfoot></table></div>';
   $('view').innerHTML = bars + table;
-  Array.prototype.forEach.call(document.querySelectorAll('[data-c]'), function (el) { el.onclick = function () { U.tab = 'items'; U.corpFilter = el.dataset.c; U.teamFilter = ''; render(); }; });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-c]'), function (el) { el.onclick = function () { U.tab = 'items'; (S.filters = S.filters || {})['items:tbl'] = { cols: { '法人': [el.dataset.c] }, q: '' }; render(); }; });
   $('csv').onclick = function () {
     var lines = [['法人', '会計'].concat(TEAMS.map(function (t) { return t.n; })).concat(['合計'])].concat(rows.map(function (r) { return [r.corp, r.kaikei].concat(TEAMS.map(function (t) { return Math.round(r.t[t.k]); })).concat([Math.round(r.tot)]); }));
     download('売上統合_' + U.R.ym + '_法人別' + (U.basis === 'zaimu' ? '_財務' : '') + (U.x3 ? '_3倍' : '') + '.csv', lines.map(csvLine).join('\r\n'));
   };
 };
 VIEWS.items = function (items) {
-  var tf = U.teamFilter || '', cf = U.corpFilter || '', q = U.q || '';
-  var list = items.filter(function (it) { return (!tf || it.team === tf) && (!cf || it.corp === cf) && (!q || (it.corp + it.corpName + it.label + (it.by || '')).indexOf(q) >= 0); })
-    .sort(function (a, b) { return TEAMS.indexOf(TEAM[a.team]) - TEAMS.indexOf(TEAM[b.team]) || val(b) - val(a); });
-  var corps = Object.keys(groupBy(items, 'corp')).sort(function (a, b) { return a.localeCompare(b, 'ja'); });
-  $('view').innerHTML = '<div class="tools"><div class="seg" id="tf"><button data-v="" class="' + (tf ? '' : 'on') + '">すべて</button>' + TEAMS.map(function (t) { return '<button data-v="' + t.k + '" class="' + (tf === t.k ? 'on' : '') + '">' + t.n + '</button>'; }).join('') + '</div>' +
-    '<select id="cf"><option value="">すべての法人</option>' + corps.map(function (c) { return '<option' + (c === cf ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select>' +
-    '<input class="search" id="q" placeholder="キーワードで絞り込み" value="' + esc(q) + '"><div class="grow"></div><button class="btn" id="csv">CSVで保存</button></div>' +
-    '<div class="twrap"><table><thead><tr><th>チーム</th><th>法人</th><th>元の名称</th><th>内容</th><th>担当</th><th class="n">金額（円）</th></tr></thead><tbody>' +
-    list.map(function (it) { var t = TEAM[it.team]; return '<tr><td><span class="tag"><span class="dot" style="background:' + t.c + '"></span>' + t.n + '</span></td><td>' + esc(it.corp) + '</td><td class="muted">' + esc(it.corpName) + '</td><td class="wrap">' + esc(it.label) + (it.src ? ' <span class="muted">' + esc(it.src) + '</span>' : '') + '</td><td>' + esc(it.by || '') + '</td><td class="n num">' + yen(val(it)) + (U.x3 && it.x3add ? ' <span class="tag">×3</span>' : '') + '</td></tr>'; }).join('') +
-    '</tbody><tfoot><tr><td colspan="5">合計（' + list.length + '件）</td><td class="n num">' + yen(list.reduce(function (a, it) { return a + val(it); }, 0)) + '</td></tr></tfoot></table></div>';
-  Array.prototype.forEach.call($('tf').children, function (b) { b.onclick = function () { U.teamFilter = b.dataset.v; render(); }; });
-  $('cf').onchange = function () { U.corpFilter = this.value; render(); };
-  $('q').oninput = function () { U.q = this.value; var p = this.selectionStart; render(); var e = $('q'); e.focus(); e.setSelectionRange(p, p); };
-  $('csv').onclick = function () { download('売上統合_' + U.R.ym + '_明細.csv', [['チーム', '法人', '元の名称', '内容', '担当', '金額（円）']].concat(list.map(function (it) { return [TEAM[it.team].n, it.corp, it.corpName, it.label, it.by || '', Math.round(val(it))]; })).map(csvLine).join('\r\n')); };
+  var list = items.slice().sort(function (a, b) { return TEAMS.indexOf(TEAM[a.team]) - TEAMS.indexOf(TEAM[b.team]) || val(b) - val(a); });
+  S.tab = 'items';
+  var F = (S.filters = S.filters || {})['items:tbl'];
+  $('view').innerHTML = '<div class="tools"><input type="search" class="search" id="kw" placeholder="キーワードで絞り込み" value="' + esc(F ? F.q : '') + '"><span id="fstat" class="sub"></span><button id="fclear" class="btn" hidden>フィルターをすべて解除</button><div class="grow"></div><button class="btn" id="csv">CSVで保存（表示中の行）</button></div>' +
+    '<p class="note">見出しの▼で、チーム・法人・施設・請求名・担当などを絞り込めます（Excelのフィルターと同じ）。合計は表示中の行だけで計算します。</p><div class="twrap" id="tbl"></div>';
+  var cols = [
+    ['チーム', function (it) { var t = TEAM[it.team]; return '<span class="tag"><span class="dot" style="background:' + t.c + '"></span>' + t.n + '</span>'; }, '', 1, function (it) { return TEAM[it.team].n; }],
+    ['法人', function (it) { return it.corp; }],
+    ['施設・請求先（元の名称）', function (it) { return it.corpName; }],
+    ['請求名（内容）', function (it) { return it.label; }],
+    ['担当', function (it) { return it.by || ''; }],
+    ['元のデータ', function (it) { return it.src || (it.team === 'saiyo' ? '請求管理アプリ' : ''); }],
+    ['金額（円）', function (it) { return yen(val(it)) + (U.x3 && it.x3add ? ' ×3' : ''); }, 'n', 0, function (it) { return Math.round(val(it)); }]
+  ];
+  var fi = cols.length - 1;
+  table($('tbl'), cols, list, { total: function (v) { var t = ['合計（' + v.length + '件）']; t[fi] = yen(v.reduce(function (a, it) { return a + val(it); }, 0)); return t; } });
+  $('kw').oninput = function () { var v = this.value; clearTimeout(S.kt); S.kt = setTimeout(function () { var tb = $('tbl'); if (tb._F) { tb._F.q = v; tb._redraw(); } }, 200); };
+  $('fclear').onclick = function () { var tb = $('tbl'); if (tb._F) { tb._F.cols = {}; tb._F.q = ''; $('kw').value = ''; tb._redraw(); } };
+  $('csv').onclick = function () { download('売上統合_' + U.R.ym + '_明細.csv', $('tbl')._csv()); };
 };
 var CK_TEAMS = [{ k: 'saiyo', n: '採用T', h: '入力漏れ・ステータスの遅れ' }, { k: 'koho', n: '広報T', h: '請求月のずれ・見積の中身の漏れ' }, { k: 'kosu', n: '企画T・医師採用', h: '入力漏れ・見込みの直し忘れ' }, { k: 'common', n: '定額・共通', h: '会計の設定など' }];
+var CK_COLS = {
+  saiyo: [['レコード番号', 'id'], ['施設', 'facility'], ['職種・資格グループ', 'job'], ['入職日', 'start'], ['ステータス', 'status'], ['担当（作成者）', 'who']],
+  koho: [['見積管理表の行', 'row', 'n'], ['法人名', 'corp'], ['案件名', 'name'], ['請求予定月', 'ym'], ['納品状況', 'done'], ['金額（円）', 'amount', 'n'], ['担当（作成者）', 'who']],
+  kosu: [['対象', 'target'], ['内容', 'detail'], ['担当', 'who']],
+  common: [['法人', 'corp'], ['内容', 'detail'], ['担当', 'who']]
+};
 VIEWS.checks = function () {
   var by = groupBy(U.R.checks, 'team'), f = U.ckFilter || '';
   var colorOf = function (k) { return k === 'common' ? 'var(--teigaku)' : TEAM[k].c; };
   var html = '<div class="ckgrid">' + CK_TEAMS.map(function (t) { var n = (by[t.k] || []).length; return '<div class="ck' + (f === t.k ? ' on' : '') + '" data-k="' + t.k + '"><div class="n"><span class="dot" style="background:' + colorOf(t.k) + '"></span>' + t.n + '</div><div class="v num ' + (n ? 'some' : 'zero') + '">' + n + '</div><div class="d">' + t.h + '</div></div>'; }).join('') + '</div>';
-  html += '<p class="note">締める前に0件にするか、問題がないことを確かめます。採用Tの分は、請求管理アプリの「要確認」タブと同じ内容です。直したものは、翌朝の更新（または「今すぐ更新」）で消えます。</p>';
-  CK_TEAMS.filter(function (t) { return !f || f === t.k; }).forEach(function (t) {
-    var list = by[t.k] || []; if (!list.length) return;
-    var g = groupBy(list, 'what');
-    Object.keys(g).forEach(function (w) {
-      html += '<div class="group panel" style="padding:14px 16px"><h4><span class="dot" style="background:' + colorOf(t.k) + '"></span>' + esc(t.n) + '：' + esc(w) + ' <span class="c">' + g[w].length + '件</span></h4>' +
-        '<div class="twrap" style="max-height:320px"><table><tbody>' + g[w].map(function (c) { return '<tr><td class="wrap">' + esc(c.detail) + '</td><td class="muted" style="width:120px">' + esc(c.who) + '</td></tr>'; }).join('') + '</tbody></table></div></div>';
-    });
-  });
-  if (!U.R.checks.length) html += '<div class="panel empty">要確認はありません</div>';
-  $('view').innerHTML = html;
-  Array.prototype.forEach.call(document.querySelectorAll('.ck'), function (el) { el.onclick = function () { U.ckFilter = U.ckFilter === el.dataset.k ? '' : el.dataset.k; VIEWS.checks(); }; });
+  if (!f) {
+    $('view').innerHTML = html + '<div class="panel empty">上のカードを押すと、そのチームの要確認が出ます。</div>';
+  } else {
+    var t = CK_TEAMS.filter(function (x) { return x.k === f; })[0];
+    html += '<div class="tools"><input type="search" class="search" id="kw" placeholder="キーワードで絞り込み"><span id="fstat" class="sub"></span><button id="fclear" class="btn" hidden>フィルターをすべて解除</button><div class="grow"></div><button class="btn" id="csv">CSVで保存（表示中の行）</button></div>' +
+      '<p class="note">' + (f === 'saiyo' ? '採用Tの請求管理アプリの「要確認」タブと同じ内容です。' : '') + '締める前に0件にします。直したものは、翌朝の更新（または「今すぐ更新」）で消えます。見出しの▼で絞り込めます。</p><div class="twrap" id="tbl"></div>';
+    $('view').innerHTML = html;
+    var cols = CK_COLS[f].map(function (c) { return [c[0], function (r) { return r[c[1]] === undefined ? '' : r[c[1]]; }, c[2] || '']; });
+    cols.push(['直すこと', function (r) { return '<span class="badge">' + esc(r.what) + '</span>'; }, '', 1, function (r) { return r.what; }]);
+    S.tab = 'checks-' + f;
+    var F = (S.filters = S.filters || {})[S.tab + ':tbl']; if (F) $('kw').value = F.q || '';
+    table($('tbl'), cols, by[f] || []);
+    $('kw').oninput = function () { var v = this.value; clearTimeout(S.kt); S.kt = setTimeout(function () { var tb = $('tbl'); if (tb._F) { tb._F.q = v; tb._redraw(); } }, 200); };
+    $('fclear').onclick = function () { var tb = $('tbl'); if (tb._F) { tb._F.cols = {}; tb._F.q = ''; $('kw').value = ''; tb._redraw(); } };
+    $('csv').onclick = function () { download('要確認_' + t.n + '_' + U.R.ym + '.csv', $('tbl')._csv()); };
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('.ck'), function (el) { el.onclick = function () { U.ckFilter = U.ckFilter === el.dataset.k ? '' : el.dataset.k; closePopup(); VIEWS.checks(); }; });
 };
 VIEWS.src = function () {
   var k = U.kosu, kh = U.koho;
@@ -918,10 +1047,9 @@ VIEWS.src = function () {
     card(TEAM.saiyo, [['元', 'kintone（請求管理アプリと同じデータ）'], ['取り込み', esc(dt(S.importedAt))], ['この月', U.saiyoClosed ? '締め済み（記録）' : '未確定（自動計算）']]) +
     card(TEAM.koho, [['元', '見積管理表（見積管理表_最新）'], ['更新', esc(dt(U.src.koho && U.src.koho.at))], ['行数', kh && kh.rows ? kh.rows.length + '行' : '読めていない']]) +
     card(TEAM.kosu, [['元', esc(U.src.kosu ? U.src.kosu.name || '工数見込みのExcel' : '読めていない')], ['更新', esc(dt(U.src.kosu && U.src.kosu.at))], ['対象月', k && k.ym ? ymLabel(k.ym) : '—'], ['状態', esc(k ? (k.fixedDate ? '確定' : '見込み') : '—')]]) +
-    card(TEAM.teigaku, [['元', '定額契約の一覧（マスタ）'], ['契約', U.teigaku.length + '件'], ['定期案件', U.teiki.length + '件（広報Tの確認用）']]) +
+    card(TEAM.teigaku, [['元', '定額契約の一覧（マスタ）'], ['更新', esc(dt(U.src.teigaku && U.src.teigaku.at))], ['契約', U.teigaku.length + '件'], ['定期案件', U.teiki.length + '件（広報Tの確認用）']]) +
     '</div><p class="note" style="margin-top:14px">データは毎朝7時に小松さんのPCから更新されます。PCからの最後の更新：' + esc(dt(U.gen)) + '</p>';
 };
-function download(name, text) { var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + text], { type: 'text/csv' })); a.download = name; a.click(); }
 
 /* ---------- 操作 ---------- */
 $('month').onchange = render;
