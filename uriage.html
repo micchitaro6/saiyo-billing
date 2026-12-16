@@ -772,7 +772,8 @@ function initAll(B) {
   var F = raw.files, get = function (p) { var f = F[p] || F[p.replace('マスタ/売上統合/', 'マスタ/')]; return f ? f.text : ''; };   // 「売上統合」フォルダに入っていなくても、「マスタ」の直下にあれば読む
   var fileOf = function (p) { return F[p] || F[p.replace('マスタ/売上統合/', 'マスタ/')]; };
   U.gen = B.generatedAt ? new Date(B.generatedAt) : null;
-  U.corp = {}; objs(get('マスタ/売上統合/法人一覧.csv')).forEach(function (r) { if (r['法人']) U.corp[r['法人']] = { kubun: r['区分'], group: r['グループ'], kaikei: r['会計'] }; });
+  U.corp = {}; objs(get('マスタ/売上統合/法人一覧.csv')).forEach(function (r) { if (r['法人']) U.corp[r['法人']] = { kubun: r['区分'], group: r['グループ'], kaikei: r['会計'], kohoKaikei: r['会計（広報T）'] || '' }; });
+  U.kohoOv = {}; objs(get('マスタ/売上統合/広報T会計の個別指定.csv')).forEach(function (r) { var no = String(r['No.'] || '').trim(); if (no) U.kohoOv[no] = { kaikei: (r['会計'] || '').trim(), memo: r['メモ'] || '' }; });
   U.alias = {}; objs(get('マスタ/売上統合/名称対応表.csv')).forEach(function (r) { if (r['元の名称'] && r['法人']) U.alias[r['元の名称']] = r['法人']; });
   U.teigaku = objs(get('マスタ/売上統合/定額契約.csv'));
   U.teiki = objs(get('マスタ/売上統合/広報T定期案件.csv'));
@@ -878,7 +879,17 @@ function compute(ym) {
       var nk = U.naiyaku[r.no], amt = r.amount, kfa = function () { return kf(r); };
       if (r.ym === ym && done && amt) {
         var x3add = X3.indexOf(mapCorp(r.corpName)) >= 0 ? r.jinken * 2 : 0;
-        add('koho', r.corpName, r.name, amt, { by: r.by, hours: r.hours, jinken: r.jinken, x3add: x3add, src: '見積管理表 No.' + r.no });
+        // 広報Tの会計：法人一覧の「会計（広報T）」（空欄なら法人の会計）。「個別に決める」の法人は、個別指定の一覧（No.ごと）で決める
+        var kc = U.corp[mapCorp(r.corpName)] || {}, ov = U.kohoOv[r.no], mode = ov && ov.kaikei ? ov.kaikei : (kc.kohoKaikei || '');
+        var base = { by: r.by, hours: r.hours, jinken: r.jinken, x3add: x3add, src: '見積管理表 No.' + r.no };
+        if (mode.indexOf('分ける') >= 0) {
+          var jit = Math.max(0, amt - r.jinken);
+          if (jit) add('koho', r.corpName, r.name + '（実費分）', jit, Object.assign({}, base, { kaikeiFixed: '財務会計', x3add: 0 }));
+          if (r.jinken) add('koho', r.corpName, r.name + '（工数分）', r.jinken, Object.assign({}, base, { kaikeiFixed: '管理会計' }));
+        } else if (mode === '個別に決める') {
+          add('koho', r.corpName, r.name, amt, Object.assign({}, base, { kaikeiFixed: '管理会計' }));
+          ck('common', '広報Tの会計を決める：「広報T会計の個別指定.csv」にNo.と会計（財務会計／管理会計／分ける）を入れる', '', '小松さん', { corp: mapCorp(r.corpName), detail: 'No.' + r.no + '　' + r.name + '（実費 ' + yen(Math.max(0, amt - r.jinken)) + '円／工数 ' + yen(r.jinken) + '円。決めるまでは全額を管理会計で数えています）' });
+        } else add('koho', r.corpName, r.name, amt, Object.assign({}, base, mode ? { kaikeiFixed: mode } : {}));
         if (!mapCorp(r.corpName)) ck('koho', '法人名を対応表に足す（またはマスタの法人名に直す）', '', r.by, kfa());
         if (r.hours === 0) ck('koho', '工数が0hの見積：工数を入れる（本当に0hなら問題なし）', '', r.by, kfa());
         if (r.sent !== '〇' && r.sent !== '○') ck('koho', '見積書送付が〇でないのに納品済み：見積書の送付を確認する', '', r.by, kfa());
@@ -928,7 +939,7 @@ function compute(ym) {
   items.forEach(function (it) {
     it.isX3 = X3.indexOf(it.corp) >= 0;
     if (it.isX3 && it.team !== 'koho' && it.team !== 'teigaku') it.x3add = it.amount * 2;
-    it.kaikei = kaikei(it.corp);
+    it.kaikei = it.kaikeiFixed || kaikei(it.corp);
   });
   var seen = {};
   items.forEach(function (it) { if (it.mapped && !it.kaikei && !seen[it.corp]) { seen[it.corp] = 1; ck('common', '法人一覧の「会計」に財務会計か管理会計を入れる', '', '小松さん', { corp: it.corp, detail: '会計が空欄（空欄の間は財務会計として数えています）' }); } });
