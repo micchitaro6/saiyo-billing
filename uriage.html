@@ -484,7 +484,12 @@ function computeMonth(M, hires, slots, opts) {
   // 要確認（締める月の分と、最近の応募・内定で入職日が空欄のもの）
   var checks = [];
   hires.forEach(function (h) {
-    if (!h.isHireStatus) return;
+    // ステータスを「完了」にして最終結果が空欄のまま：入職なのか辞退なのか分からず、成功報酬に入らない。その月に入職日がある人は要確認に出す
+    if (!h.isHireStatus) {
+      if (h.status === '完了' && !String(h.result || '').trim() && h.start && h.start.getFullYear() === m.getFullYear() && h.start.getMonth() === m.getMonth())
+        checks.push({ id: h.id, facility: h.facility, job: h.job, start: h.start, status: h.status, result: '', owner: h.owner, reason: '完了なのに最終結果が空欄：入職したなら最終結果を「入職」にする（このままだと成功報酬に入らない）' });
+      return;
+    }
     var reason = '';
     if (!h.start) {
       var recent = (h.offered && h.offered >= opts.blankCheckFrom) || (h.applied && h.applied >= opts.blankCheckFrom);
@@ -776,6 +781,7 @@ function initAll(B) {
   U.alias = {}; objs(get('マスタ/売上統合/名称対応表.csv')).forEach(function (r) { if (r['元の名称'] && r['法人']) U.alias[r['元の名称']] = r['法人']; });
   U.teigaku = objs(get('マスタ/売上統合/定額契約.csv'));
   U.teiki = objs(get('マスタ/売上統合/広報T定期案件.csv'));
+  U.salesMap = objs(get('マスタ/売上統合/売上一覧の対応表.csv'));
   U.src = {
     saiyo: { at: S.importedAt },
     koho: F['売上統合/広報T_見積管理表.csv'] ? { at: new Date(F['売上統合/広報T_見積管理表.csv'].mtime) } : null,
@@ -863,7 +869,7 @@ function compute(ym) {
   var kf = function (r, amt) { return { row: r.no || r.row, corp: r.corpName, name: r.name, ym: r.ym ? ymLabel(r.ym) : '空欄', done: r.done || '空欄', amount: amt || yen(r.amount) }; };
 
   // 採用T
-  var R = monthResult(mDate);
+  var R = monthResult(mDate); U.saiyoR = R;
   Object.keys(R.byCorp).forEach(function (k) {
     var x = R.byCorp[k];
     if (x.slotFee) add('saiyo', k, '枠料金（' + x.slots + '枠）', x.slotFee, { kind: '枠料金' });
@@ -976,7 +982,7 @@ function render() {
   }).join('');
   Array.prototype.forEach.call(document.querySelectorAll('.team'), function (el) { el.onclick = function () { U.tab = 'items'; (S.filters = S.filters || {})['items:tbl'] = { cols: { 'チーム': [TEAM[el.dataset.t].n] }, q: '' }; render(); }; });
   var n = U.R.checks.length;
-  var tabs = [['corp', '法人別'], ['items', '明細'], ['checks', '要確認<span class="cnt' + (n ? '' : ' zero') + '">' + n + '</span>'], ['src', 'データの状態']];
+  var tabs = [['corp', '法人別'], ['items', '明細'], ['checks', '要確認<span class="cnt' + (n ? '' : ' zero') + '">' + n + '</span>'], ['sales', '売上一覧入力用'], ['src', 'データの状態']];
   $('tabs').innerHTML = tabs.map(function (t) { return '<button data-t="' + t[0] + '" class="' + (U.tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>'; }).join('');
   Array.prototype.forEach.call($('tabs').children, function (b) { b.onclick = function () { U.tab = b.dataset.t; closePopup(); render(); }; });
   VIEWS[U.tab](items);
@@ -1061,6 +1067,60 @@ VIEWS.checks = function () {
     $('csv').onclick = function () { download('要確認_' + t.n + '_' + U.R.ym + '.csv', $('tbl')._csv()); };
   }
   Array.prototype.forEach.call(document.querySelectorAll('.ck'), function (el) { el.onclick = function () { U.ckFilter = U.ckFilter === el.dataset.k ? '' : el.dataset.k; closePopup(); VIEWS.checks(); }; });
+};
+/* 売上一覧入力用：全社の「シェアード案件一覧」に貼りやすい形。旧第1マーケ（採用T・医師採用・企画T・定額）は取引先×案件名でまとめ、広報Tは見積ごとに1行 */
+VIEWS.sales = function () {
+  var ym = U.R.ym, map = {}, rows = {}, miss = [];
+  U.salesMap.forEach(function (m) { map[m['種類'] + '|' + m['元の名前']] = m; });
+  var put = function (tori, kubun, anken, by, amt, kaikeiV, src) {
+    var k = tori + '|' + anken;
+    var o = rows[k] = rows[k] || { tori: tori, kubun: kubun, anken: anken, by: by, amt: 0, kaikei: kaikeiV, src: [] };
+    o.amt += amt; if (o.src.indexOf(src) < 0) o.src.push(src);
+  };
+  var dai1 = function (key, amt, kaikeiV, src) {
+    if (!amt) return;
+    var m = map['採用T・工数|' + key] || map['定額|' + key];
+    if (!m || !m['取引先名']) { miss.push({ src: src, name: key, amt: amt }); return; }
+    put(m['取引先名'], m['区分'], m['案件名（請求書に転記）'] || '採用', '小松', amt, kaikeiV, src);
+  };
+  // 採用T（請求先ごと）
+  var R = U.saiyoR, bySeikyu = {};
+  var sum = function (x) { if (!x.fee) return; var u = x.unit || x.corp; (bySeikyu[u] = bySeikyu[u] || { amt: 0, corp: x.corp }).amt += x.fee; };
+  (R.slotRows || []).forEach(function (x) { if (x.open) sum(x); });
+  (R.hireRows || []).forEach(sum);
+  Object.keys(bySeikyu).forEach(function (u) { dai1(u, bySeikyu[u].amt, kaikei(mapCorp(bySeikyu[u].corp)) || '', '採用T'); });
+  // 工数（企画T・医師採用・須藤さん）
+  if (U.kosu) U.kosu.rows.forEach(function (r) { if (r.tot && r.corp !== '社内（請求なし）') dai1(r.name, r.tot, kaikei(U.corp[r.corp] ? r.corp : (mapCorp(r.corp) || mapCorp(r.name))) || '', '工数'); });
+  // 定額
+  U.teigaku.forEach(function (t) { var st = t['開始月'], en = t['終了月']; if ((st && ym < st) || (en && ym > en)) return; dai1(t['法人'], num(t['月額（税抜）']), kaikei(mapCorp(t['法人'])) || '', '定額'); });
+  // 広報T（見積ごと）
+  U.R.items.filter(function (it) { return it.team === 'koho'; }).forEach(function (it) {
+    var m = map['広報T|' + it.corpName];
+    if (!m || !m['取引先名']) { miss.push({ src: '広報T', name: it.corpName, amt: it.amount }); return; }
+    var k = m['取引先名'] + '|' + it.label + '|' + it.src;
+    rows[k] = { tori: m['取引先名'], kubun: m['区分'], anken: it.label, by: it.by || '', amt: it.amount, kaikei: it.kaikei, src: ['広報T'] };
+  });
+  var showKanri = !!U.salesKanri;
+  var list = Object.keys(rows).map(function (k) { return rows[k]; }).filter(function (o) { return showKanri || o.kaikei !== '管理会計'; })
+    .sort(function (a, b) { return (a.src[0] === '広報T') - (b.src[0] === '広報T') || a.tori.localeCompare(b.tori, 'ja') || a.anken.localeCompare(b.anken, 'ja'); });
+  S.tab = 'sales';
+  $('view').innerHTML = '<div class="tools"><input type="search" class="search" id="kw" placeholder="キーワードで絞り込み"><span id="fstat" class="sub"></span><button id="fclear" class="btn" hidden>フィルターをすべて解除</button>' +
+    '<label class="sub" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="sk"' + (showKanri ? ' checked' : '') + '> 管理会計のみの法人も出す</label><div class="grow"></div><button class="btn" id="csv">CSVで保存（表示中の行）</button></div>' +
+    '<p class="note">「シェアード案件一覧」に貼る形です（' + ymLabel(ym) + '分・税抜）。旧第1マーケ（採用T・医師採用・企画T・定額）は取引先×案件名でまとめ、広報Tは見積ごとに1行です。取引先名・案件名の対応は「マスタ ＞ 売上一覧の対応表.csv」で決めています。' + (showKanri ? '' : '管理会計のみで計上する法人は出していません。') + '</p>' +
+    (miss.length ? '<div class="panel" style="margin-bottom:12px;padding:12px 16px"><b style="color:var(--warn)">対応表にない ' + miss.length + '件（CSVに出ていません）</b><div class="sub" style="margin-top:4px">' + miss.map(function (x) { return esc(x.src + '：' + x.name + '（' + yen(x.amt) + '円）'); }).join('<br>') + '</div><div class="sub" style="margin-top:6px">「売上一覧の対応表.csv」に1行足すと出るようになります。</div></div>' : '') +
+    '<div class="twrap" id="tbl"></div>';
+  var cols = [['列1', function (o) { return o.tori + o.anken; }], ['Div', function () { return 'マーケ'; }], ['取引先名', function (o) { return o.tori; }], ['区分', function (o) { return o.kubun; }],
+    ['案件名（請求書に転記）', function (o) { return o.anken; }], ['担当', function (o) { return o.by; }], [ymLabel(ym) + '（税抜）', function (o) { return yen(o.amt); }, 'n', 0, function (o) { return Math.round(o.amt); }],
+    ['元', function (o) { return o.src.join('＋'); }], ['会計', function (o) { return o.kaikei || '未入力'; }]];
+  var fi = 6;
+  table($('tbl'), cols, list, { total: function (v) { var t = ['合計（' + v.length + '行）']; t[fi] = yen(v.reduce(function (a, o) { return a + o.amt; }, 0)); return t; } });
+  $('kw').oninput = function () { var v = this.value; clearTimeout(S.kt); S.kt = setTimeout(function () { var tb = $('tbl'); if (tb._F) { tb._F.q = v; tb._redraw(); } }, 200); };
+  $('fclear').onclick = function () { var tb = $('tbl'); if (tb._F) { tb._F.cols = {}; tb._F.q = ''; $('kw').value = ''; tb._redraw(); } };
+  $('sk').onchange = function () { U.salesKanri = this.checked; VIEWS.sales(); };
+  $('csv').onclick = function () {   // 表示中の行（フィルター後）を、貼り付ける7列だけ・合計行なしで
+    var rs = parseCSV($('tbl')._csv()).filter(function (r) { return r.length > 1 && !/^合計（/.test(r[0]); });
+    download('売上一覧入力用_' + ym + '.csv', rs.map(function (r) { return csvLine(r.slice(0, 7)); }).join('\r\n'));
+  };
 };
 VIEWS.src = function () {
   var k = U.kosu, kh = U.koho;
