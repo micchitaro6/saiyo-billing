@@ -388,7 +388,12 @@ function computeMonth(M, hires, slots, opts) {
   // 要確認（締める月の分と、最近の応募・内定で入職日が空欄のもの）
   var checks = [];
   hires.forEach(function (h) {
-    if (!h.isHireStatus) return;
+    // ステータスを「完了」にして最終結果が空欄のまま：入職なのか辞退なのか分からず、成功報酬に入らない。その月に入職日がある人は要確認に出す
+    if (!h.isHireStatus) {
+      if (h.status === '完了' && !String(h.result || '').trim() && h.start && h.start.getFullYear() === m.getFullYear() && h.start.getMonth() === m.getMonth())
+        checks.push({ id: h.id, facility: h.facility, job: h.job, start: h.start, status: h.status, result: '', owner: h.owner, reason: '完了なのに最終結果が空欄：入職したなら最終結果を「入職」にする（このままだと成功報酬に入らない）' });
+      return;
+    }
     var reason = '';
     if (!h.start) {
       var recent = (h.offered && h.offered >= opts.blankCheckFrom) || (h.applied && h.applied >= opts.blankCheckFrom);
