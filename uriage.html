@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>マーケティングDiv. 売上統合</title>
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"%3E%3Cdefs%3E%3ClinearGradient id="g" x1="0" y1="0" x2="1" y2="1"%3E%3Cstop offset="0" stop-color="#38bdf8"/%3E%3Cstop offset=".5" stop-color="#a78bfa"/%3E%3Cstop offset="1" stop-color="#fbbf24"/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width="64" height="64" rx="14" fill="url%28#g%29"/%3E%3Ctext x="32" y="47" font-size="42" font-weight="700" text-anchor="middle" fill="#fff" font-family="Meiryo UI,Meiryo,Yu Gothic,sans-serif"%3E%E5%A3%B2%3C/text%3E%3C/svg%3E">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjMzhiZGY4Ii8+PHN0b3Agb2Zmc2V0PSIuNSIgc3RvcC1jb2xvcj0iI2E3OGJmYSIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI2ZiYmYyNCIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSI2NCIgaGVpZ2h0PSI2NCIgcng9IjE0IiBmaWxsPSJ1cmwoI2cpIi8+PHRleHQgeD0iMzIiIHk9IjQ3IiBmb250LXNpemU9IjQyIiBmb250LXdlaWdodD0iNzAwIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBmaWxsPSIjZmZmIiBmb250LWZhbWlseT0iTWVpcnlvIFVJLE1laXJ5byxZdSBHb3RoaWMsc2Fucy1zZXJpZiI+5aOyPC90ZXh0Pjwvc3ZnPg==">
 <style>
 :root{
   --bg:#070b16;--bg2:#0c1324;--panel:rgba(20,30,54,.72);--panel2:#111a30;--line:rgba(148,170,214,.14);--line2:rgba(148,170,214,.26);
@@ -892,10 +892,23 @@ function compute(ym) {
   if (!U.koho) ck('koho', '見積管理表が読めていない', '', '', { name: 'PCの同期フォルダに見積管理表があるか、更新の記録を確認' });
   else if (U.koho.error) ck('koho', '見積管理表が読めていない', '', '', { name: U.koho.error });
   else {
-    var prev = addYm(ym, -1), monthOver = ymOf(new Date()) > ym;   // この月の分は、月が終わってから確認する（月の途中は納品前の案件が多いため）
+    var prev = addYm(ym, -1), monthOver = ymOf(new Date()) > ym;   // この月の請求予定の分も、月の途中から出す（その月のうちに請求を確定させるため）
     U.koho.rows.forEach(function (r) {
       var done = r.done === '〇' || r.done === '○';
       // 売上は見積管理表の行（No.）の見積金額だけ（納品済み抽出と同じ）。見積内訳明細（見積書の「└」の行）は見積書の表示用で、売上には入らない
+      // 納品状況が✕の行は、受注できなかった案件（見積書の送付前・送付後とも）なので、要確認に入れない
+      // 送付✕・納品〇（事後に見積書を出すパターン）は売上に入れたうえで要確認に出す。送付✕・納品空欄は従来どおり
+      var isX = function (x) { return /[×✕✖xX]/.test(x || ''); }, isO = function (x) { return x === '〇' || x === '○'; };
+      var near = r.ym === ym || r.ym === prev;   // この月と前月の請求予定の行だけ見る（古い行で要確認が埋まらないように）
+      if (isX(r.done) && !isX(r.sent) && !isO(r.sent)) {   // 送付が空欄・納品が✕：見積書の送付忘れの可能性
+        if (near) ck('koho', '見積書送付完了が空欄なのに納品状況が✕：見積書の送付漏れがないか確認する（受注できなかったなら見積書送付完了を✕か〇に）', '', r.by, kf(r));
+        return;
+      }
+      if (isX(r.done)) return;   // 送付が〇か✕・納品が✕：受注できなかった案件なので、要確認にも売上にも入れない
+      if (isX(r.sent) && !r.done) {   // 送付が✕・納品が空欄：何かが漏れている可能性
+        if (near) ck('koho', '見積書送付完了が✕なのに納品状況が空欄：受注できなかったなら納品状況を✕に、受注したなら見積書を送って見積書送付完了を〇にする', '', r.by, kf(r));
+        return;
+      }
       var nk = U.naiyaku[r.no], amt = r.amount, kfa = function () { return kf(r); };
       if (r.ym === ym && done && amt) {
         var x3add = X3.indexOf(mapCorp(r.corpName)) >= 0 ? r.jinken * 2 : 0;
@@ -908,14 +921,16 @@ function compute(ym) {
           if (r.jinken) add('koho', r.corpName, r.name + '（工数分）', r.jinken, Object.assign({}, base, { kaikeiFixed: '管理会計' }));
         } else add('koho', r.corpName, r.name, amt, Object.assign({}, base, mode ? { kaikeiFixed: mode } : {}));
         if (!mapCorp(r.corpName)) ck('koho', '法人名を対応表に足す（またはマスタの法人名に直す）', '', r.by, kfa());
-        if (r.hours === 0) ck('koho', '工数が0hの見積：工数を入れる（本当に0hなら問題なし）', '', r.by, kfa());
+        // 高輪会・桜樹会・新高輪会（旧芽依美会）は毎月固定で受け取っているため、都度の見積はNSIの工数0が正しい。工数0の要確認は出さない
+        var kcorp = mapCorp(r.corpName), dental = ['高輪会', '桜樹会', '新高輪会'].indexOf(kcorp) >= 0;
+        if (r.hours === 0 && !dental) ck('koho', '工数が0hの見積：工数を入れる（本当に0hなら問題なし）', '', r.by, kfa());
         if (r.sent !== '〇' && r.sent !== '○') ck('koho', '見積書送付が〇でないのに納品済み：見積書の送付を確認する', '', r.by, kfa());
       }
       if (r.ym === ym && !amt && nk && nk.sum > 0) ck('koho', '見積金額が0円なのに└の内訳に金額がある：この行の見積金額に入れる（このままだと売上に入らない）', '', r.by, kf(r, '0（内訳 ' + yen(nk.sum) + '）'));
       else if (r.ym === ym && !amt) ck('koho', '見積金額が0円：金額を入れる', '', r.by, kf(r));
       if (r.ym === ym && r.amount && nk && nk.sum > 0 && Math.abs(nk.sum - r.amount) >= 1) ck('koho', '見積金額と└の内訳の合計が違う：見積書と見積管理表の金額を合わせる', '', r.by, kf(r, yen(r.amount) + '（内訳 ' + yen(nk.sum) + '）'));
       if (amt && done && !r.ym) ck('koho', '納品済みなのに請求予定月が空欄：請求予定月を入れる', '', r.by, kfa());
-      if (amt && (r.ym === prev || (r.ym === ym && monthOver)) && !done) ck('koho', (r.ym === ym ? 'この月' : '前月') + 'の請求予定なのに納品状況が〇でない：納品していれば〇に、延びたなら請求予定月を直す', '', r.by, kfa());
+      if (amt && (r.ym === prev || r.ym === ym) && !done) ck('koho', (r.ym === ym ? (monthOver ? 'この月の請求予定なのに納品状況が〇でない：納品していれば〇に、延びたなら請求予定月を直す' : 'この月の請求予定で、まだ納品状況が〇でない：月末までに納品して〇に、延びるなら請求予定月を直す') : '前月の請求予定なのに納品状況が〇でない：納品していれば〇に、延びたなら請求予定月を直す'), '', r.by, kfa());
     });
     U.teiki.forEach(function (t) {
       var c = t['法人名（見積管理表の表記）'], kw = t['案件名に含まれる言葉'], st = t['開始月'], en = t['終了月'];
