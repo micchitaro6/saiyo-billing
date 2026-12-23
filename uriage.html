@@ -956,7 +956,8 @@ function compute(ym) {
       if (!m.total) ck('kosu', '見込みを入力する', '', m.name, { target: m.name + '（' + m.team + '）', detail: '入力した合計 0h／所定 ' + Math.round(m.shotei) + 'h' });
       else if (m.shotei && Math.abs(m.total - m.shotei) / m.shotei > 0.2) ck('kosu', '合計時間が所定の時間から20%以上ずれている：見直す', '', m.name, { target: m.name + '（' + m.team + '）', detail: '入力 ' + Math.round(m.total) + 'h／所定 ' + Math.round(m.shotei) + 'h' });
     });
-    if (!U.kosu.fixedDate) ck('kosu', '確定日を入れる（実態とずれていれば直してから）', '', '小松さん', { target: '工数見込みのExcel', detail: '確定日が空欄（見込みのまま）' });
+    // 工数は翌月初めに確定する運用なので、確定日の要確認は、その月が終わってから出す
+    if (!U.kosu.fixedDate && ymOf(new Date()) > ym) ck('kosu', '確定日を入れる（実態とずれていれば直してから）', '', '小松さん', { target: '工数見込みのExcel', detail: '確定日が空欄（見込みのまま）' });
   }
 
   // 定額
